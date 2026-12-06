@@ -9,8 +9,8 @@ const allQuestions = (t) => t.blocks.flatMap((b) => b.questions);
 const fullMarks = (t) => Object.fromEntries(allQuestions(t).map((q) => [q.id, q.answer]));
 const isText = (v) => typeof v === 'string' ? v.length > 0 : !!(v && v.ru && v.uz);
 
-test('uch test: universitet, litsey, Prezident maktablari', () => {
-  assert.deepEqual(P.TESTS.map((t) => t.id), ['university', 'lyceum', 'presidential']);
+test('ikki test: universitet va litsey', () => {
+  assert.deepEqual(P.TESTS.map((t) => t.id), ['university', 'lyceum']);
 });
 
 test('savollar to‘g‘ri tuzilgan: noyob id, 4 variant, javob indeksi, RU+UZ matn', () => {
@@ -42,12 +42,11 @@ test('hammasi to‘g‘ri → maksimal taxmin; hammasi bo‘sh → 0', () => {
     const full = P.score(t.id, fullMarks(t));
     assert.equal(full.correct, P.questionCount(t));
     assert.equal(full.percent, 100);
-    if (t.official.maxScore) assert.equal(full.estimate, t.official.maxScore);
-    else assert.equal(full.estimate, null);
+    assert.equal(full.estimate, t.official.maxScore);
     const empty = P.score(t.id, {});
     assert.equal(empty.correct, 0);
     assert.equal(empty.percent, 0);
-    if (t.official.maxScore) assert.equal(empty.estimate, 0);
+    assert.equal(empty.estimate, 0);
   }
 });
 
@@ -58,15 +57,6 @@ test('blok bo‘yicha taxmin: faqat 1-mutaxassislik fani to‘g‘ri → 93 ball
   const r = P.score('university', answers);
   assert.equal(r.estimate, 93);
   assert.equal(r.blocks.find((b) => b.id === 'profile1').officialMax, 93);
-});
-
-test('Prezident maktablari: ball emas, fan bo‘yicha taxminiy to‘g‘ri javoblar', () => {
-  const t = P.findTest('presidential');
-  const math = t.blocks[0];
-  const answers = { [math.questions[0].id]: math.questions[0].answer, [math.questions[1].id]: math.questions[1].answer, [math.questions[2].id]: math.questions[2].answer };
-  const r = P.score('presidential', answers);
-  assert.equal(r.blocks[0].estimatedCorrect, 20); // 3/6 × 40
-  assert.equal(r.blocks[1].estimatedCorrect, 0);
 });
 
 test('noma’lum test va noto‘g‘ri javoblar', () => {
