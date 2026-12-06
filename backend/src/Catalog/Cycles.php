@@ -5,6 +5,9 @@ namespace Qadam\Catalog;
 
 final class Cycles
 {
+    /** Admission cycles the catalog can describe: the published data cycle and the next one. */
+    public const KNOWN = [Normalizer::DATA_CYCLE, Normalizer::NEXT_CYCLE];
+
     public static function programForCycle(array $program, string $cycle, ?array $requirements = null): array
     {
         if ($program['admissionCycle'] === $cycle) {

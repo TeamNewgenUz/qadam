@@ -1,0 +1,730 @@
+{
+ "source": "data.js filterInstitutions",
+ "total": 73,
+ "cases": [
+  {
+   "name": "no filters",
+   "params": {},
+   "ids": [
+    "AL-01",
+    "AL-02",
+    "AL-03",
+    "AL-04",
+    "AL-05",
+    "AL-06",
+    "AL-07",
+    "AL-08",
+    "AL-09",
+    "AL-10",
+    "AL-11",
+    "AL-12",
+    "AL-13",
+    "AL-14",
+    "AL-15",
+    "AL-16",
+    "AL-17",
+    "AL-18",
+    "AL-19",
+    "AL-20",
+    "AL-21",
+    "AL-22",
+    "AL-23",
+    "AL-24",
+    "AL-25",
+    "AL-26",
+    "AL-27",
+    "AL-28",
+    "AL-29",
+    "AL-30",
+    "AL-31",
+    "AL-32",
+    "AL-33",
+    "AL-34",
+    "AL-35",
+    "AL-36",
+    "AL-37",
+    "AL-38",
+    "AL-39",
+    "AL-40",
+    "AL-41",
+    "AL-42",
+    "AL-43",
+    "AL-44",
+    "AL-45",
+    "AL-46",
+    "AL-47",
+    "AL-48",
+    "AL-49",
+    "AL-50",
+    "AL-51",
+    "AL-52",
+    "AL-53",
+    "AL-54",
+    "AL-55",
+    "AL-56",
+    "AL-57",
+    "AL-58",
+    "AL-59",
+    "AL-60",
+    "AL-61",
+    "AL-62",
+    "AL-63",
+    "AL-64",
+    "AL-65",
+    "AL-66",
+    "AL-67",
+    "AL-68",
+    "AL-69",
+    "DEMO-PM-01",
+    "DEMO-PM-02",
+    "DEMO-UN-01",
+    "DEMO-UN-02"
+   ]
+  },
+  {
+   "name": "category lyceum",
+   "params": {
+    "category": "lyceum"
+   },
+   "ids": [
+    "AL-01",
+    "AL-02",
+    "AL-03",
+    "AL-04",
+    "AL-05",
+    "AL-06",
+    "AL-07",
+    "AL-08",
+    "AL-09",
+    "AL-10",
+    "AL-11",
+    "AL-12",
+    "AL-13",
+    "AL-14",
+    "AL-15",
+    "AL-16",
+    "AL-17",
+    "AL-18",
+    "AL-19",
+    "AL-20",
+    "AL-21",
+    "AL-22",
+    "AL-23",
+    "AL-24",
+    "AL-25",
+    "AL-26",
+    "AL-27",
+    "AL-28",
+    "AL-29",
+    "AL-30",
+    "AL-31",
+    "AL-32",
+    "AL-33",
+    "AL-34",
+    "AL-35",
+    "AL-36",
+    "AL-37",
+    "AL-38",
+    "AL-39",
+    "AL-40",
+    "AL-41",
+    "AL-42",
+    "AL-43",
+    "AL-44",
+    "AL-45",
+    "AL-46",
+    "AL-47",
+    "AL-48",
+    "AL-49",
+    "AL-50",
+    "AL-51",
+    "AL-52",
+    "AL-53",
+    "AL-54",
+    "AL-55",
+    "AL-56",
+    "AL-57",
+    "AL-58",
+    "AL-59",
+    "AL-60",
+    "AL-61",
+    "AL-62",
+    "AL-63",
+    "AL-64",
+    "AL-65",
+    "AL-66",
+    "AL-67",
+    "AL-68",
+    "AL-69"
+   ]
+  },
+  {
+   "name": "category presidential",
+   "params": {
+    "category": "presidential"
+   },
+   "ids": [
+    "DEMO-PM-01",
+    "DEMO-PM-02"
+   ]
+  },
+  {
+   "name": "category university",
+   "params": {
+    "category": "university"
+   },
+   "ids": [
+    "DEMO-UN-01",
+    "DEMO-UN-02"
+   ]
+  },
+  {
+   "name": "mode catalog",
+   "params": {
+    "mode": "catalog"
+   },
+   "ids": [
+    "AL-01",
+    "AL-02",
+    "AL-03",
+    "AL-04",
+    "AL-05",
+    "AL-06",
+    "AL-07",
+    "AL-08",
+    "AL-09",
+    "AL-10",
+    "AL-11",
+    "AL-12",
+    "AL-13",
+    "AL-14",
+    "AL-15",
+    "AL-16",
+    "AL-17",
+    "AL-18",
+    "AL-19",
+    "AL-20",
+    "AL-21",
+    "AL-22",
+    "AL-23",
+    "AL-24",
+    "AL-25",
+    "AL-26",
+    "AL-27",
+    "AL-28",
+    "AL-29",
+    "AL-30",
+    "AL-31",
+    "AL-32",
+    "AL-33",
+    "AL-34",
+    "AL-35",
+    "AL-36",
+    "AL-37",
+    "AL-38",
+    "AL-39",
+    "AL-40",
+    "AL-41",
+    "AL-42",
+    "AL-43",
+    "AL-44",
+    "AL-45",
+    "AL-46",
+    "AL-47",
+    "AL-48",
+    "AL-49",
+    "AL-50",
+    "AL-51",
+    "AL-52",
+    "AL-53",
+    "AL-54",
+    "AL-55",
+    "AL-56",
+    "AL-57",
+    "AL-58",
+    "AL-59",
+    "AL-60",
+    "AL-61",
+    "AL-62",
+    "AL-63",
+    "AL-64",
+    "AL-65",
+    "AL-66",
+    "AL-67",
+    "AL-68",
+    "AL-69"
+   ]
+  },
+  {
+   "name": "mode demo",
+   "params": {
+    "mode": "demo"
+   },
+   "ids": [
+    "DEMO-PM-01",
+    "DEMO-PM-02",
+    "DEMO-UN-01",
+    "DEMO-UN-02"
+   ]
+  },
+  {
+   "name": "mode demo + category lyceum is empty",
+   "params": {
+    "mode": "demo",
+    "category": "lyceum"
+   },
+   "ids": []
+  },
+  {
+   "name": "region only",
+   "params": {
+    "region": "Toshkent shahri"
+   },
+   "ids": [
+    "AL-01",
+    "AL-02",
+    "AL-03",
+    "AL-04",
+    "AL-05",
+    "AL-06",
+    "AL-07",
+    "AL-08",
+    "AL-09",
+    "AL-32",
+    "AL-33",
+    "AL-35",
+    "AL-47",
+    "AL-50",
+    "AL-51",
+    "AL-52",
+    "AL-54",
+    "AL-58",
+    "AL-60",
+    "AL-62",
+    "AL-63",
+    "AL-67",
+    "AL-68",
+    "AL-69",
+    "DEMO-PM-01",
+    "DEMO-UN-01"
+   ]
+  },
+  {
+   "name": "region folds case",
+   "params": {
+    "region": "TOSHKENT SHAHRI"
+   },
+   "ids": [
+    "AL-01",
+    "AL-02",
+    "AL-03",
+    "AL-04",
+    "AL-05",
+    "AL-06",
+    "AL-07",
+    "AL-08",
+    "AL-09",
+    "AL-32",
+    "AL-33",
+    "AL-35",
+    "AL-47",
+    "AL-50",
+    "AL-51",
+    "AL-52",
+    "AL-54",
+    "AL-58",
+    "AL-60",
+    "AL-62",
+    "AL-63",
+    "AL-67",
+    "AL-68",
+    "AL-69",
+    "DEMO-PM-01",
+    "DEMO-UN-01"
+   ]
+  },
+  {
+   "name": "region with apostrophe",
+   "params": {
+    "region": "Farg‘ona viloyati"
+   },
+   "ids": [
+    "AL-24",
+    "AL-25",
+    "AL-26",
+    "AL-30",
+    "DEMO-UN-02"
+   ]
+  },
+  {
+   "name": "unknown region",
+   "params": {
+    "region": "Yoq viloyat"
+   },
+   "ids": []
+  },
+  {
+   "name": "category + region AND",
+   "params": {
+    "category": "lyceum",
+    "region": "Toshkent shahri"
+   },
+   "ids": [
+    "AL-01",
+    "AL-02",
+    "AL-03",
+    "AL-04",
+    "AL-05",
+    "AL-06",
+    "AL-07",
+    "AL-08",
+    "AL-09",
+    "AL-32",
+    "AL-33",
+    "AL-35",
+    "AL-47",
+    "AL-50",
+    "AL-51",
+    "AL-52",
+    "AL-54",
+    "AL-58",
+    "AL-60",
+    "AL-62",
+    "AL-63",
+    "AL-67",
+    "AL-68",
+    "AL-69"
+   ]
+  },
+  {
+   "name": "q ascii apostrophe",
+   "params": {
+    "q": "o'zbekiston"
+   },
+   "ids": [
+    "AL-01",
+    "AL-03",
+    "AL-04",
+    "AL-35"
+   ]
+  },
+  {
+   "name": "q modifier letter turned comma",
+   "params": {
+    "q": "oʻzbekiston"
+   },
+   "ids": [
+    "AL-01",
+    "AL-03",
+    "AL-04",
+    "AL-35"
+   ]
+  },
+  {
+   "name": "q left quote",
+   "params": {
+    "q": "o‘zbekiston"
+   },
+   "ids": [
+    "AL-01",
+    "AL-03",
+    "AL-04",
+    "AL-35"
+   ]
+  },
+  {
+   "name": "q right quote",
+   "params": {
+    "q": "o’zbekiston"
+   },
+   "ids": [
+    "AL-01",
+    "AL-03",
+    "AL-04",
+    "AL-35"
+   ]
+  },
+  {
+   "name": "q modifier apostrophe",
+   "params": {
+    "q": "oʼzbekiston"
+   },
+   "ids": [
+    "AL-01",
+    "AL-03",
+    "AL-04",
+    "AL-35"
+   ]
+  },
+  {
+   "name": "q upper case",
+   "params": {
+    "q": "OʻZBEKISTON"
+   },
+   "ids": [
+    "AL-01",
+    "AL-03",
+    "AL-04",
+    "AL-35"
+   ]
+  },
+  {
+   "name": "q by institution id",
+   "params": {
+    "q": "al-08"
+   },
+   "ids": [
+    "AL-08"
+   ]
+  },
+  {
+   "name": "q by program code",
+   "params": {
+    "q": "3940000"
+   },
+   "ids": [
+    "AL-01",
+    "AL-04",
+    "AL-05",
+    "AL-06",
+    "AL-08",
+    "AL-11",
+    "AL-12",
+    "AL-13",
+    "AL-14",
+    "AL-15",
+    "AL-16",
+    "AL-18",
+    "AL-19",
+    "AL-20",
+    "AL-21",
+    "AL-22",
+    "AL-23",
+    "AL-24",
+    "AL-25",
+    "AL-26",
+    "AL-27",
+    "AL-28",
+    "AL-29",
+    "AL-30",
+    "AL-34",
+    "AL-35",
+    "AL-36",
+    "AL-37",
+    "AL-38",
+    "AL-39",
+    "AL-40",
+    "AL-41",
+    "AL-42",
+    "AL-43",
+    "AL-44",
+    "AL-45",
+    "AL-46",
+    "AL-48",
+    "AL-49",
+    "AL-56",
+    "AL-59",
+    "AL-60",
+    "AL-61",
+    "AL-62"
+   ]
+  },
+  {
+   "name": "q by program name",
+   "params": {
+    "q": "Aniq fanlar (matematika, xorijiy til)"
+   },
+   "ids": [
+    "AL-01",
+    "AL-02",
+    "AL-03",
+    "AL-04",
+    "AL-05",
+    "AL-06",
+    "AL-07",
+    "AL-09",
+    "AL-10",
+    "AL-11",
+    "AL-12",
+    "AL-13",
+    "AL-14",
+    "AL-15",
+    "AL-16",
+    "AL-17",
+    "AL-18",
+    "AL-19",
+    "AL-20",
+    "AL-21",
+    "AL-22",
+    "AL-23",
+    "AL-24",
+    "AL-25",
+    "AL-26",
+    "AL-27",
+    "AL-28",
+    "AL-29",
+    "AL-30",
+    "AL-31",
+    "AL-32",
+    "AL-33",
+    "AL-34",
+    "AL-35",
+    "AL-36",
+    "AL-37",
+    "AL-38",
+    "AL-39",
+    "AL-40",
+    "AL-41",
+    "AL-42",
+    "AL-43",
+    "AL-45",
+    "AL-46",
+    "AL-47",
+    "AL-48",
+    "AL-49",
+    "AL-56",
+    "AL-58",
+    "AL-59",
+    "AL-60",
+    "AL-61",
+    "AL-62",
+    "AL-67",
+    "AL-68",
+    "AL-69"
+   ]
+  },
+  {
+   "name": "q by city",
+   "params": {
+    "q": "Toshkent"
+   },
+   "ids": [
+    "AL-01",
+    "AL-02",
+    "AL-03",
+    "AL-04",
+    "AL-05",
+    "AL-06",
+    "AL-07",
+    "AL-08",
+    "AL-09",
+    "AL-31",
+    "AL-32",
+    "AL-33",
+    "AL-35",
+    "AL-36",
+    "AL-47",
+    "AL-50",
+    "AL-51",
+    "AL-52",
+    "AL-54",
+    "AL-58",
+    "AL-59",
+    "AL-60",
+    "AL-62",
+    "AL-63",
+    "AL-64",
+    "AL-65",
+    "AL-66",
+    "AL-67",
+    "AL-68",
+    "AL-69",
+    "DEMO-PM-01",
+    "DEMO-UN-01"
+   ]
+  },
+  {
+   "name": "q by attachedTo",
+   "params": {
+    "q": "O‘zbekiston xalqaro islomshunoslik akademiyasi"
+   },
+   "ids": [
+    "AL-01"
+   ]
+  },
+  {
+   "name": "q no match",
+   "params": {
+    "q": "zzzz-no-such-thing"
+   },
+   "ids": []
+  },
+  {
+   "name": "q wildcard chars are literal",
+   "params": {
+    "q": "_%"
+   },
+   "ids": []
+  },
+  {
+   "name": "q with surrounding spaces",
+   "params": {
+    "q": "  islomshunoslik  "
+   },
+   "ids": [
+    "AL-01"
+   ]
+  },
+  {
+   "name": "q + category + region",
+   "params": {
+    "q": "matematika",
+    "category": "lyceum",
+    "region": "Toshkent shahri"
+   },
+   "ids": [
+    "AL-01",
+    "AL-02",
+    "AL-03",
+    "AL-04",
+    "AL-05",
+    "AL-06",
+    "AL-07",
+    "AL-09",
+    "AL-32",
+    "AL-33",
+    "AL-35",
+    "AL-47",
+    "AL-58",
+    "AL-60",
+    "AL-62",
+    "AL-67",
+    "AL-68",
+    "AL-69"
+   ]
+  },
+  {
+   "name": "q + mode demo",
+   "params": {
+    "q": "demo",
+    "mode": "demo"
+   },
+   "ids": [
+    "DEMO-PM-01",
+    "DEMO-PM-02",
+    "DEMO-UN-01",
+    "DEMO-UN-02"
+   ]
+  },
+  {
+   "name": "q matches demo program",
+   "params": {
+    "q": "DEMO-PM"
+   },
+   "ids": [
+    "DEMO-PM-01",
+    "DEMO-PM-02"
+   ]
+  },
+  {
+   "name": "category university + region",
+   "params": {
+    "category": "university",
+    "region": "Toshkent shahri"
+   },
+   "ids": [
+    "DEMO-UN-01"
+   ]
+  }
+ ]
+}

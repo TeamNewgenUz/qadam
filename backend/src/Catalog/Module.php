@@ -11,6 +11,8 @@ use Qadam\Core\Response;
 
 final class Module implements ModuleContract
 {
+    private const MAX_LIMIT = 100;
+
     public static function repository(): CatalogRepository
     {
         return new SqliteCatalogRepository(Db::pdo());
@@ -54,8 +56,21 @@ final class Module implements ModuleContract
         $category = self::option($request, 'category', Normalizer::CATEGORIES);
         $mode = self::option($request, 'mode', ['catalog', 'demo']);
         $page = self::positiveInt($request, 'page', 1);
-        $limit = min(100, self::positiveInt($request, 'limit', 24));
-        return Response::json($repo->institutions($category, self::query($request, 'region'), self::query($request, 'q'), $mode, $page, $limit));
+        $limit = min(self::MAX_LIMIT, self::positiveInt($request, 'limit', 24));
+        $view = self::option($request, 'view', ['summary', 'full']) ?? 'summary';
+        $result = $repo->institutions($category, self::query($request, 'region'), self::query($request, 'q'), $mode, $page, $limit);
+        if ($view === 'summary') {
+            $result['data'] = array_map(self::summary(...), $result['data']);
+        }
+        return Response::json($result);
+    }
+
+    /** List cards without the heavy per-program `requirements` and `sources` (fetch a program for those). */
+    public static function summary(array $card): array
+    {
+        $keep = array_flip(['id', 'code', 'name', 'languages', 'subjects', 'quota', 'admissionCycle']);
+        $card['programs'] = array_map(static fn (array $program): array => array_intersect_key($program, $keep), $card['programs']);
+        return $card;
     }
 
     private static function institution(SqliteCatalogRepository $repo, Request $request): Response
@@ -66,7 +81,7 @@ final class Module implements ModuleContract
 
     private static function program(SqliteCatalogRepository $repo, Request $request): Response
     {
-        $cycle = self::option($request, 'cycle', [Normalizer::DATA_CYCLE, Normalizer::NEXT_CYCLE]);
+        $cycle = self::option($request, 'cycle', Cycles::KNOWN);
         $program = $repo->findProgram((string) $request->param('programId'), $cycle);
         return $program === null ? Response::error('not_found', 'Программа не найдена.', 404) : Response::json(['data' => $program]);
     }

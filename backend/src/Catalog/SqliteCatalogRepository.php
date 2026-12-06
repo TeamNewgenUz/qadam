@@ -40,8 +40,12 @@ final class SqliteCatalogRepository implements CatalogRepository
         return $this->payload('SELECT payload FROM institutions WHERE id = ?', $id);
     }
 
+    /** Unknown cycles (anything but Cycles::KNOWN) yield null, never a silently re-labelled program. */
     public function findProgram(string $programId, ?string $cycle = null): ?array
     {
+        if ($cycle !== null && !in_array($cycle, Cycles::KNOWN, true)) {
+            return null;
+        }
         if ($cycle === null) {
             return $this->payload('SELECT payload FROM programs WHERE id = ?', $programId);
         }

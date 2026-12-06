@@ -85,6 +85,68 @@ assertCatalogSame([], $repository->institutions(null, null, '_%', null, 1, 100)[
 assertCatalogSame(69, $repository->institutions('lyceum', null, null, null, 2, 24)['meta']['total'], 'Total is calculated before pagination.');
 assertCatalogSame(21, count($repository->institutions('lyceum', null, null, null, 3, 24)['data']), 'Last page length');
 
+// ---- JS parity: filters (data.js filterInstitutions), regenerate with backend/tests/fixtures/gen-catalog-parity.js ----
+$filters = json_decode(file_get_contents(dirname(__DIR__) . '/fixtures/catalog-filters.json'), true, 512, JSON_THROW_ON_ERROR);
+assertCatalogSame(true, count($filters['cases']) >= 25, 'At least 25 filter parity cases.');
+foreach ($filters['cases'] as $case) {
+    $p = $case['params'];
+    $found = $repository->institutions($p['category'] ?? null, $p['region'] ?? null, $p['q'] ?? null, $p['mode'] ?? null, 1, 100);
+    assertCatalogSame($case['ids'], array_column($found['data'], 'id'), 'Filter parity: ' . $case['name']);
+    assertCatalogSame(count($case['ids']), $found['meta']['total'], 'Filter total: ' . $case['name']);
+}
+
+// ---- JS parity: every program in the next cycle -------------------------------------------------
+$next = json_decode(file_get_contents(dirname(__DIR__) . '/fixtures/catalog-next-cycle.json'), true, 512, JSON_THROW_ON_ERROR);
+assertCatalogSame(263, $next['count'], '259 real + 4 demo programs.');
+$pickNext = static function (array $p): array {
+    $out = ['id' => $p['id'], 'admissionCycle' => $p['admissionCycle'], 'cycleState' => $p['cycleState'], 'quota' => $p['quota']];
+    foreach (['previousQuota', 'deadline', 'applicationWindow', 'applicationUrl'] as $key) {
+        $out[$key] = $p[$key] ?? null;
+    }
+    $out['requirements'] = array_map(static fn (array $r): array => [
+        'id' => $r['id'], 'confidence' => $r['confidence'], 'deadline' => $r['deadline'] ?? null,
+        'archivedDeadlines' => $r['archivedDeadlines'] ?? [], 'scope' => $r['scope'] ?? null,
+    ], $p['requirements']);
+    return $out;
+};
+foreach ($next['programs'] as $expected) {
+    $program = $repository->findProgram($expected['id'], Normalizer::NEXT_CYCLE);
+    assertCatalogSame($expected, $pickNext($program), 'Next-cycle parity: ' . $expected['id']);
+}
+
+// ---- unknown cycles ---------------------------------------------------------------------------
+foreach (['2099/2100', '2025/2026', '', '2026-2027', "2027/2028'"] as $cycle) {
+    assertCatalogSame(null, $repository->findProgram($next['programs'][0]['id'], $cycle), 'Unknown cycle is rejected: ' . $cycle);
+}
+assertCatalogSame(Normalizer::DATA_CYCLE, $repository->findProgram($next['programs'][0]['id'], Normalizer::DATA_CYCLE)['admissionCycle'], 'Data cycle still resolves.');
+
+// ---- demo parity (data.js demoInstitutions) ---------------------------------------------------
+foreach (['DEMO-PM-01', 'DEMO-PM-02', 'DEMO-UN-01', 'DEMO-UN-02'] as $demoId) {
+    $card = $repository->findInstitution($demoId);
+    assertCatalogSame('demo', $card['dataMode'], "$demoId is flagged demo");
+    assertCatalogSame('ДЕМО — не реальные данные', $card['demoNotice'], "$demoId demoNotice");
+    foreach ($card['programs'] as $program) {
+        assertCatalogSame('demo', $program['dataMode'], $program['id'] . ' is demo');
+        assertCatalogSame(true, $program['requirements'] !== [] && $program['requirements'][0]['demo'] === true, $program['id'] . ' demo requirements');
+    }
+}
+
+// ---- pagination edges ---------------------------------------------------------------------------
+$beyond = $repository->institutions(null, null, null, null, 999, 24);
+assertCatalogSame([], $beyond['data'], 'A page past the end is empty.');
+assertCatalogSame(73, $beyond['meta']['total'], 'Total is independent of the page.');
+assertCatalogSame(73, $repository->institutions(null, null, null, null, 1, 100)['meta']['total'], 'Everything fits in a limit of 100.');
+assertCatalogSame(1, count($repository->institutions(null, null, null, null, 1, 1)['data']), 'Limit 1.');
+assertCatalogSame(73, $repository->institutions(null, null, null, null, PHP_INT_MAX, 24)['meta']['total'], 'A huge page number is harmless.');
+
+// ---- isLoaded states --------------------------------------------------------------------------
+$db->exec("DELETE FROM catalog_meta WHERE `key` = 'imported_at'");
+assertCatalogSame(false, $repository->isLoaded(), 'Without the import marker the catalog is not loaded.');
+$importer->importFile($rawPath);
+assertCatalogSame(true, $repository->isLoaded(), 'A completed import marks the catalog loaded again.');
+$bare = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+assertCatalogSame(false, (new SqliteCatalogRepository($bare))->isLoaded(), 'No catalog tables at all is not an error, just not loaded.');
+
 $importer->importFile($rawPath);
 assertCatalogSame(73, (int) $db->query('SELECT COUNT(*) FROM institutions')->fetchColumn(), 'Reimport replaces data.');
 assertCatalogSame(263, (int) $db->query('SELECT COUNT(*) FROM programs')->fetchColumn(), 'Reimport does not duplicate programs.');
@@ -132,4 +194,4 @@ assertCatalogSame('https://example.test', $first['websiteLyceum'], 'HTTPS URL is
 assertCatalogSame([], $second['programs'], 'Empty directions retain the institution.');
 assertCatalogSame(4, count($synthetic['skipped']), 'Malformed and duplicate entries are reported.');
 
-echo "PASS catalog: 69 real institutions, 259 real programs, 4 demo cards, full JS parity, search, pagination and rollback.\n";
+echo "PASS catalog: 69 real institutions, 259 real programs, 4 demo cards, JS parity (cards, 30 filter cases, 263 next-cycle programs), unknown cycles, pagination, isLoaded and rollback.\n";
