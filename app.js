@@ -1,200 +1,641 @@
+/* Qadam · app.js (AI-3)
+ * Интеграция: шаблоны AI-1 (index.html) + данные и правила AI-2 (data.js, logic.js).
+ * Все внешние и пользовательские строки выводятся через textContent; ссылки — только https:.
+ * Хранилище: ключ "qadam.demo.v1" (STORAGE_KEY). Старый план plans["<institutionId>"] = {reqId: bool} читается всегда;
+ * новый план — plans["<institutionId>|<programId>|<admissionCycle>"] (docs/05_CONTRACT_FREEZE.md §5).
+ */
 "use strict";
 
-const main = document.querySelector("#main");
-const state = loadState();
-const labels = { catalog: "Каталог", profile: "Мой профиль", check: "Проверка", plan: "Мой план" };
-const resultLabels = { done: "Выполнено", needed: "Нужно выполнить", unknown: "Нужно уточнить" };
-let category = "all";
-let toastTimer;
-let lastPage;
+const Data = window.QadamData;
+const Logic = window.QadamLogic;
+const ROUTES = { catalog: "Каталог", profile: "Мой профиль", check: "Проверка", plan: "Мой план" };
+const STATUS_LABEL = { done: "Выполнено", needed: "Нужно выполнить", unknown: "Нужно уточнить" };
+const CONFIDENCE_LABEL = { official: "официальный источник", media: "СМИ, не официально", unverified: "unverified" };
+const PROFILE_KEYS = ["grade", "schoolRecord", "photo", "certificate"];
+const PROFILE_VALUES = { grade: ["grade4", "grade9", "grade11", "graduate"], schoolRecord: ["yes", "no"], photo: ["yes", "no"], certificate: ["yes", "no"] };
+const DEMO_PROFILE = { grade: "grade9", schoolRecord: "no", photo: "yes", certificate: "" };
+const MISSING = "Нужно уточнить";
 
-function save() {
+const main = document.querySelector("#main");
+const state = readState();
+let catalogResult = null;        // результат QadamData.loadCatalog() (нужен для forCycle)
+let catalogLoad = "loading";     // loading | loaded | error
+let catalogError = null;
+let storageBlocked = false;
+let toastTimer;
+let lastRoute;
+let catalogSignature = "";
+
+/* ---------- безопасные помощники DOM ---------- */
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+const text = (value) => (value === null || value === undefined || value === "" ? MISSING : String(value));
+
+function bind(root, name, value) {
+  for (const node of $$(`[data-bind="${name}"]`, root)) node.textContent = value;
+}
+function clone(templateId) {
+  return document.getElementById(templateId).content.firstElementChild.cloneNode(true);
+}
+function safeUrl(url) {
+  if (typeof url !== "string") return null;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    return true;
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? parsed.href : null;
   } catch {
-    announce("Не удалось сохранить изменения после перезагрузки.");
-    return false;
+    return null;
   }
 }
-
+function setLink(anchor, url, label) {
+  const safe = safeUrl(url);
+  anchor.hidden = !safe;
+  if (!safe) { anchor.removeAttribute("href"); return; }
+  anchor.href = safe;
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
+  anchor.textContent = label;
+}
 function announce(message) {
-  const toast = document.querySelector("#toast");
+  const toast = $("#toast");
   toast.textContent = message;
   toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 3500);
 }
 
-function selectedInstitution() {
-  return institutions.find(({ id }) => id === state.selected);
+/* ---------- хранилище ---------- */
+function cleanProfile(profile) {
+  const out = {};
+  for (const key of PROFILE_KEYS) {
+    const value = profile && profile[key];
+    out[key] = PROFILE_VALUES[key].includes(value) ? value : "";
+  }
+  if (!out.grade && profile && PROFILE_VALUES.grade.includes(profile.education)) out.grade = profile.education;
+  return out;
 }
 
-function changePage(page) {
-  if (location.hash === "#" + page) render();
-  else location.hash = page;
+function readState() {
+  const saved = loadState();   // logic.js: битый JSON или запрет хранилища → пустое состояние
+  const plans = {};
+  for (const [key, value] of Object.entries(saved.plans || {})) {
+    if (value && typeof value === "object" && !Array.isArray(value)) plans[key] = value;
+  }
+  return {
+    version: 2,
+    profile: cleanProfile(saved.profile),
+    selected: typeof saved.selected === "string" ? saved.selected : "",
+    selectedProgram: typeof saved.selectedProgram === "string" ? saved.selectedProgram : "",
+    selectedCycle: typeof saved.selectedCycle === "string" ? saved.selectedCycle : "",
+    activePlan: typeof saved.activePlan === "string" ? saved.activePlan : "",
+    plans
+  };
 }
 
-function pageTitle(title, subtitle) {
-  return `<div class="page-heading"><h1 tabindex="-1">${title}</h1><p>${subtitle}</p></div>`;
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    setStorageWarning(false);
+    return true;
+  } catch {
+    setStorageWarning(true);
+    return false;
+  }
 }
 
-function tag(text, color = "mint") {
-  return `<span class="tag ${color}">${text}</span>`;
+function setStorageWarning(blocked) {
+  storageBlocked = blocked;
+  let notice = $("#storage-warning");
+  if (!notice && blocked) {
+    notice = document.createElement("p");
+    notice.id = "storage-warning";
+    notice.className = "notice notice-error";
+    notice.setAttribute("role", "alert");
+    notice.textContent = "Браузер не даёт сохранить данные. Приложение работает в этой вкладке, но изменения могут исчезнуть после перезагрузки страницы.";
+    main.prepend(notice);
+  }
+  if (notice) notice.hidden = !blocked;
 }
 
-function catalog() {
-  const cards = institutions.filter((item) => category === "all" || item.category === category);
-  return `
-    <section class="hero">
-      <div class="hero-copy">
-        <h1 tabindex="-1">Твой следующий<br>шаг к поступлению</h1>
-        <p>Выбери учреждение, проверь требования<br class="desktop-break"> и собери план с задачами и сроками.</p>
-        <a href="#profile" class="button button-light">Заполнить профиль</a>
-      </div>
-      <div class="hero-art" aria-hidden="true"><span class="orbit"></span><span class="route"></span><span class="pin"><i></i></span><span class="marker marker-one"></span><span class="marker marker-two"></span></div>
-    </section>
-    <section aria-labelledby="catalog-title" class="catalog">
-      <div class="section-heading"><div><h2 id="catalog-title">Куда поступать</h2><p>Демонстрационные учреждения, требования и даты.</p></div></div>
-      <div class="filters" aria-label="Направления">
-        ${[{ id: "all", name: "Все направления" }, ...categories].map((item) =>
-          `<button type="button" class="filter" data-filter="${item.id}" aria-pressed="${category === item.id}">${item.name}</button>`).join("")}
-      </div>
-      <div class="card-grid">${cards.map((school) => {
-        const group = categories.find((item) => item.id === school.category);
-        return `<article class="school-card">
-          <div class="card-top"><div class="school-icon" aria-hidden="true">${group.symbol}</div>${tag(school.city, "neutral")}</div>
-          <h3>${school.name}</h3><p class="program">${school.program}</p><p>${school.description}</p>
-          <div class="card-bottom"><span><span class="calendar-mark" aria-hidden="true">▦</span> ${formatDeadline(school.deadline)}</span>
-          <button type="button" class="button button-outline" data-pick="${school.id}">Проверить условия</button></div>
-        </article>`;
-      }).join("")}</div>
-    </section>`;
+/* ---------- программы, циклы и планы ---------- */
+const cycleCache = new Map();
+
+function institutionById(id) {
+  return Data.findInstitution(institutions, id);
+}
+function cyclesFor(program) {
+  if (!program || program.dataMode === "demo") return program ? [program.admissionCycle] : [];
+  return [Data.CYCLE_NEXT, Data.CYCLE_DATA];
+}
+/** Программа для выбранного учебного года. Старые квоты и даты в новый цикл не переносятся (forCycle). */
+function programFor(programId, cycle) {
+  const base = Data.findProgram(institutions, programId);
+  if (!base) return null;
+  if (!cycle || base.admissionCycle === cycle || !cyclesFor(base).includes(cycle)) return base;
+  const cacheKey = programId + "|" + cycle;
+  if (!cycleCache.has(cacheKey)) {
+    cycleCache.set(cacheKey, catalogResult ? catalogResult.forCycle(base, cycle) : Data.programForCycle(base, cycle));
+  }
+  return cycleCache.get(cacheKey);
+}
+/** Ключ хранения: демо-карточка с одной программой — старый ключ institutionId; иначе inst|program|cycle. */
+function storageKey(program) {
+  const inst = institutionById(program.institutionId);
+  if (program.dataMode === "demo" && inst && inst.programs.length === 1) return program.institutionId;
+  return Logic.planKey(program);
+}
+/** Сохранённая запись → вход createPlan. Старый формат {reqId: bool} превращается в ручные отметки. */
+function storedPlan(program) {
+  const raw = state.plans[storageKey(program)];
+  if (!raw) return null;
+  if (raw.manual || raw.personalDeadlines || raw.userSubmitted || raw.createdAt) return raw;
+  const manual = {};
+  for (const [id, checked] of Object.entries(raw)) if (checked === true) manual[id] = { checked: true, at: null };
+  return { manual, personalDeadlines: {}, userSubmitted: null, createdAt: null };
+}
+function persistPlan(program, plan) {
+  state.plans[storageKey(program)] = {
+    programId: program.id, cycle: program.admissionCycle,
+    manual: plan.manual, personalDeadlines: plan.personalDeadlines,
+    userSubmitted: plan.userSubmitted, createdAt: plan.createdAt, updatedAt: plan.updatedAt
+  };
+  state.activePlan = storageKey(program);
+}
+function makePlan(program) {
+  return Logic.createPlan(program, state.profile, storedPlan(program), { now: new Date(), at: new Date().toISOString() });
+}
+/** Все планы, которые можно открыть: [{key, program}]. */
+function savedPlans() {
+  const list = [];
+  for (const [key, value] of Object.entries(state.plans)) {
+    let program = null;
+    if (key.includes("|")) {
+      const [, programId, cycle] = key.split("|");
+      program = programFor(programId, cycle);
+    } else {
+      const inst = institutionById(key);
+      if (inst && inst.programs.length === 1) program = inst.programs[0];
+      else if (inst && value.programId) program = programFor(value.programId, value.cycle);
+    }
+    if (program && storageKey(program) === key) list.push({ key, program });
+  }
+  return list;
+}
+function selectedProgram() {
+  const inst = institutionById(state.selected);
+  if (!inst || !inst.programs.length) return null;
+  const base = inst.programs.find(({ id }) => id === state.selectedProgram) || inst.programs[0];
+  const cycles = cyclesFor(base);
+  const cycle = cycles.includes(state.selectedCycle) ? state.selectedCycle : cycles[0];
+  return programFor(base.id, cycle);
 }
 
-function profile() {
-  const defaultOptions = [["", "Не указано"], ["yes", "Готово"], ["no", "Пока нет"]];
-  return `${pageTitle("Мой профиль", "Эти данные нужны, чтобы сравнить твой профиль с условиями приёма.")}
-    <div class="content-panel"><form id="profile-form">
-      <div class="form-grid">${profileFields.map(({ key, label, options }) =>
-        `<label>${label}<select name="${key}">${(options || defaultOptions).map(([value, text]) =>
-          `<option value="${value}" ${state.profile[key] === value ? "selected" : ""}>${text}</option>`).join("")}</select></label>`).join("")}</div>
-      <div class="form-actions">
-        <button class="button" type="submit">Сохранить профиль</button>
-        <button class="button button-outline" type="button" data-demo-profile>Заполнить демо-профиль</button>
-      </div>
-    </form></div>`;
+/* ---------- монтирование ---------- */
+function mount() {
+  main.append(document.getElementById("view-shell-template").content.cloneNode(true));
+
+  // Выбор учебного года рядом с выбором программы (классы дизайнера: field).
+  const programField = $("#program-selection").closest(".field");
+  const cycleField = document.createElement("label");
+  cycleField.className = "field";
+  cycleField.htmlFor = "cycle-selection";
+  const cycleTitle = document.createElement("span");
+  cycleTitle.textContent = "Учебный год приёма";
+  const cycleSelect = document.createElement("select");
+  cycleSelect.id = "cycle-selection";
+  cycleSelect.name = "cycle";
+  cycleField.append(cycleTitle, cycleSelect);
+  programField.after(cycleField);
+
+  // Сведения о программе: квоты, предметы, сайты, проходные баллы.
+  const facts = document.createElement("dl");
+  facts.id = "program-facts";
+  facts.className = "deadline-list";
+  cycleField.after(facts);
+
+  // Справка о демо-данных.
+  const demoNote = document.createElement("p");
+  demoNote.id = "program-demo-note";
+  demoNote.className = "notice";
+  demoNote.hidden = true;
+  facts.after(demoNote);
+
+  // Пояснение к отметке подачи — отдельно от официального статуса.
+  const submittedNote = document.createElement("p");
+  submittedNote.id = "submission-user-note";
+  submittedNote.hidden = true;
+  $(".submission-mark").after(submittedNote);
 }
 
-function emptyView(title, subtitle) {
-  return `${pageTitle(title, subtitle)}<div class="content-panel empty"><a class="button" href="#catalog">Открыть каталог</a></div>`;
+/* ---------- каталог ---------- */
+function catalogFilters() {
+  const form = $("#catalog-filters");
+  return {
+    category: form.elements.category.value || "lyceum",
+    query: form.elements.query.value.trim(),
+    region: form.elements.region.value
+  };
 }
 
-function check() {
-  const school = selectedInstitution();
-  if (!school) return emptyView("Проверка профиля", "Выбери учреждение, чтобы сверить профиль с требованиями.");
-  const results = evaluate(school, state.profile);
-  return `${pageTitle("Проверка профиля", school.name + " · " + school.program)}
-    <div class="content-panel" aria-label="Условия приёма">
-      <div class="panel-header"><h2>Условия приёма</h2>${tag("Демо-данные", "neutral")}</div>
-      <ul class="requirements">${results.map((item) =>
-        `<li><span>${item.label}</span>${tag(resultLabels[item.status], item.status)}</li>`).join("")}</ul>
-      <div class="form-actions">
-        <button class="button" type="button" data-create-plan>${state.plans[school.id] ? "Открыть план" : "Создать план"}</button>
-        <a class="button button-outline" href="#profile">Изменить профиль</a>
-      </div>
-    </div>`;
+function fillRegions(category) {
+  const select = $("#catalog-region");
+  const current = select.value;
+  const regions = Data.listRegions(institutions, category);
+  select.replaceChildren(new Option("Все регионы", ""), ...regions.map((region) => new Option(region, region)));
+  select.value = regions.includes(current) ? current : "";
 }
 
-function plan() {
-  const active = institutions.filter(({ id }) => state.plans[id]);
-  if (!active.length) return emptyView("Мой план", "Проверь требования учреждения и создай первый план поступления.");
-  const school = active.find(({ id }) => state.selected === id) || active[0];
-  const steps = planSteps(school, state.profile, state.plans[school.id]);
-  const total = steps.filter(({ done }) => done).length;
-  const next = steps.find(({ done }) => !done);
-  return `${pageTitle("Мой план", "Задачи и дедлайны для подачи заявки.")}
-    ${active.length > 1 ? `<label class="plan-select">Учреждение<select id="active-plan">${active.map((item) =>
-      `<option value="${item.id}" ${item.id === school.id ? "selected" : ""}>${item.name}</option>`).join("")}</select></label>` : ""}
-    <section class="content-panel">
-      <div class="panel-header"><h2>${school.name}</h2>${tag("Демо-данные", "neutral")}</div>
-      <div class="progress-label"><span>Выполнено задач</span><strong>${total} из ${steps.length}</strong></div>
-      <progress aria-label="Прогресс плана" value="${total}" max="${steps.length}"></progress>
-      <div class="deadline">
-        <strong>${next ? "Следующий шаг · " + next.label : "Все задачи выполнены"}</strong>
-        <span>Срок подачи по демо-сценарию · ${formatDeadline(school.deadline)}</span>
-      </div>
-      <ul class="requirements task-list">${steps.map((step) =>
-        `<li><label><input type="checkbox" data-task="${step.id}" data-school="${school.id}" ${step.done ? "checked" : ""} ${step.status === "done" ? "disabled" : ""}>
-           <span>${step.label}</span></label>${step.status === "done" ? tag("Из профиля", "done") : ""}</li>`).join("")}</ul>
-    </section>`;
+function programSummary(inst) {
+  if (inst.dataMode === "demo") return inst.programs.map(({ name }) => name).join(", ") || MISSING;
+  const total = inst.seats && inst.seats.total;
+  const quota = total === null || total === undefined ? "квота: " + MISSING.toLowerCase() : "квота " + inst.seats.cycle + ": " + total + " " + plural(total, "место", "места", "мест");
+  return inst.programs.length + " " + plural(inst.programs.length, "направление", "направления", "направлений") + " · " + quota;
+}
+function plural(n, one, few, many) {
+  const mod10 = n % 10, mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
+function renderCatalog(force = true) {
+  const filters = catalogFilters();
+  fillRegions(filters.category);
+  filters.region = $("#catalog-region").value;
+  const needsCatalog = filters.category === "lyceum";
+  const waiting = needsCatalog && catalogLoad !== "loaded";
+  // Не пересобирать карточки без изменений (change при потере фокуса не должен съедать клик по карточке).
+  const signature = JSON.stringify([filters, catalogLoad, institutions.length]);
+  if (!force && signature === catalogSignature) return;
+  catalogSignature = signature;
+  const list = waiting ? [] : Data.filterInstitutions(institutions, filters);
+
+  let shown = null;
+  if (waiting) shown = catalogLoad === "error" ? "error" : "loading";
+  else if (!list.length) shown = "empty";
+  for (const node of $$("[data-catalog-state]")) node.hidden = node.dataset.catalogState !== shown;
+  if (shown === "error" && catalogError) {
+    const message = $('[data-catalog-state="error"] p:not(.state-title)');
+    message.textContent = catalogError.message + " Демо-карточки не заменяют реальный каталог.";
+  }
+
+  $("#catalog-count").textContent = waiting ? "" : list.length + " " + plural(list.length, "учреждение", "учреждения", "учреждений");
+  const cards = list.map((inst) => {
+    const card = clone("catalog-card-template");
+    card.dataset.category = inst.category;
+    bind(card, "region", inst.region ? inst.region + (inst.city ? " · " + inst.city : "") : MISSING);
+    $('[data-bind="data-mode"]', card).hidden = inst.dataMode !== "demo";
+    bind(card, "institution-name", inst.name);
+    bind(card, "program-summary", programSummary(inst));
+    bind(card, "admission-cycle", inst.dataMode === "demo" ? "Демо-данные · " + text(inst.programs[0] && inst.programs[0].admissionCycle)
+      : "Данные " + Data.CYCLE_DATA + " · id " + inst.id);
+    const link = $('[data-action="open-institution"]', card);
+    link.dataset.id = inst.id;
+    link.setAttribute("aria-label", "Подробнее: " + inst.name);
+    return card;
+  });
+  $("#catalog-list").replaceChildren(...cards);
+}
+
+function loadCatalog() {
+  catalogLoad = "loading";
+  catalogError = null;
+  renderCatalog();
+  Data.loadCatalog()
+    .then((result) => {
+      catalogResult = result;
+      catalogLoad = "loaded";
+      cycleCache.clear();
+    })
+    .catch((error) => {
+      catalogLoad = "error";
+      catalogError = error;
+    })
+    .finally(render);
+}
+
+/* ---------- профиль ---------- */
+function renderProfile() {
+  const form = $("#profile-form");
+  for (const key of PROFILE_KEYS) form.elements[key].value = state.profile[key] || "";
+  $("#profile-error").hidden = !storageBlocked;
+}
+
+/* ---------- проверка ---------- */
+function addFact(list, term, value) {
+  const row = document.createElement("div");
+  const dt = document.createElement("dt");
+  const dd = document.createElement("dd");
+  dt.textContent = term;
+  dd.textContent = value;
+  row.append(dt, dd);
+  list.append(row);
+}
+function quotaText(quota) {
+  if (!quota || quota.total === null || quota.total === undefined) return MISSING;
+  const parts = [];
+  for (const [lang, count] of Object.entries(quota.byLanguage || {})) parts.push(lang + ": " + (count === null ? MISSING : count));
+  return quota.total + " " + plural(quota.total, "место", "места", "мест") + (parts.length ? " (" + parts.join(", ") + ")" : "");
+}
+function sourceItem(source) {
+  const item = clone("source-template");
+  bind(item, "source-label", text(source.label));
+  setLink($('[data-bind="source-link"]', item), source.url, "открыть");
+  bind(item, "source-year", source.year ? "· " + source.year : "· год: " + MISSING.toLowerCase());
+  bind(item, "source-confidence", CONFIDENCE_LABEL[source.confidence] || "достоверность: " + MISSING.toLowerCase());
+  return item;
+}
+
+function renderCheck() {
+  const program = selectedProgram();
+  const inst = program && institutionById(program.institutionId);
+  $("#check-empty").hidden = !!program;
+  $("#check-content").hidden = !program;
+  if (!program) return;
+
+  const isDemo = program.dataMode === "demo";
+  const content = $("#check-content");
+  bind(content, "admission-cycle", "Приём " + text(program.admissionCycle) + (isDemo ? " · Демо" : ""));
+  bind(content, "institution-name", inst.name);
+  bind(content, "program-name", program.name + (program.code && !isDemo ? " · код " + program.code : ""));
+
+  const programSelect = $("#program-selection");
+  programSelect.replaceChildren(...inst.programs.map((item) => {
+    const lang = item.languages && item.languages.length ? " — " + item.languages.join(", ") : "";
+    return new Option(item.name + lang, item.id);
+  }));
+  programSelect.value = program.id;
+  const cycleSelect = $("#cycle-selection");
+  cycleSelect.replaceChildren(...cyclesFor(program).map((cycle) =>
+    new Option(cycle + (cycle === Data.CYCLE_DATA && !isDemo ? " (приём завершён, архив)" : cycle === Data.CYCLE_NEXT && !isDemo ? " (следующий приём)" : ""), cycle)));
+  cycleSelect.value = program.admissionCycle;
+
+  const facts = $("#program-facts");
+  facts.replaceChildren();
+  addFact(facts, "ID программы", program.id);
+  addFact(facts, "Регион и город", text(program.region) + " · " + text(program.city));
+  addFact(facts, "Квота " + text(program.quota && program.quota.cycle || program.admissionCycle), quotaText(program.quota));
+  if (program.previousQuota) addFact(facts, "Квота " + program.previousQuota.cycle + " (архив, справочно)", quotaText(program.previousQuota));
+  addFact(facts, "Предметы", program.subjects && program.subjects.length ? program.subjects.join(", ") : MISSING);
+  if (!isDemo) {
+    addFact(facts, "При вузе", text(inst.attachedTo));
+    addFact(facts, "Сайт вуза", safeUrl(inst.websiteUniversity) || MISSING);
+    addFact(facts, "Сайт лицея", safeUrl(inst.websiteLyceum) || MISSING);
+  }
+  for (const info of (program.requirements || []).filter((item) => item.kind === "info")) {
+    addFact(facts, info.label, MISSING + (info.note ? ". " + info.note : ""));
+  }
+
+  const demoNote = $("#program-demo-note");
+  demoNote.hidden = !isDemo;
+  demoNote.textContent = isDemo ? (program.demoNotice || "Демо") + ". Карточка показывает сценарий, а не реальные условия приёма." : "";
+
+  const sources = (program.sources || []).filter(Boolean);
+  $("#program-sources").replaceChildren(...sources.map(sourceItem));
+  $("#program-sources-empty").hidden = sources.length > 0;
+
+  const results = evaluate(program, state.profile);
+  $("#requirement-list").replaceChildren(...results.map((item) => {
+    const row = clone("requirement-template");
+    row.dataset.status = item.status;
+    bind(row, "label", item.label);
+    bind(row, "reason", item.reason + (item.optional ? " Необязательное условие." : ""));
+    bind(row, "status-label", STATUS_LABEL[item.status] || MISSING);
+    const source = item.source;
+    setLink($('[data-bind="source"]', row), source && source.url, "Источник: " + text(source && source.label) + (source && source.year ? " (" + source.year + ")" : ""));
+    return row;
+  }));
+
+  $('[data-action="create-plan"]').textContent = state.plans[storageKey(program)] ? "Открыть план" : "Создать план";
+}
+
+/* ---------- план ---------- */
+function deadlineView(plan) {
+  const app = plan.application;
+  if (app.state === "closed") return { kind: "closed", label: closedLabel(plan) };
+  if (app.state === "open" || app.state === "not-open") {
+    const task = plan.tasks.find((item) => item.deadline && item.deadline.state === "open");
+    return { kind: "confirmed", label: task ? "до " + formatDeadline(task.deadline.date) : "Приём открыт" };
+  }
+  const archived = plan.tasks.map((item) => item.deadline && item.deadline.archive).find(Boolean);
+  if (archived) return { kind: "archived", label: "Дата уточняется · в " + archived.cycle + " было до " + formatDeadline(archived.date) + " (архив)" };
+  return { kind: "unknown", label: "Дата уточняется" };
+}
+function closedLabel(plan) {
+  const program = programFor(plan.programId, plan.cycle);
+  const close = program && program.applicationWindow && program.applicationWindow.close;
+  return "Приём закрыт (" + plan.cycle + (close ? ", до " + formatDeadline(close) : "") + ")";
+}
+function taskStatusLabel(task) {
+  if (task.doneBy === "profile") return "Выполнено (по профилю)";
+  if (task.doneBy === "user") return "Отмечено вами";
+  return STATUS_LABEL[task.status] || MISSING;
+}
+function taskDeadlineText(deadline) {
+  if (!deadline) return "";
+  if (deadline.state === "open") return " Срок: " + formatDeadline(deadline.date) + ".";
+  if (deadline.state === "closed") return " Срок истёк: " + formatDeadline(deadline.date) + " (" + deadline.cycle + ").";
+  if (deadline.state === "personal") return " Личный срок: " + formatDeadline(deadline.date) + ".";
+  return deadline.archive ? " Срок: дата уточняется (архив " + deadline.archive.cycle + ": " + formatDeadline(deadline.archive.date) + ")." : "";
+}
+
+function activePlanEntry() {
+  const plans = savedPlans();
+  return { plans, entry: plans.find(({ key }) => key === state.activePlan) || plans[plans.length - 1] || null };
+}
+
+function renderPlan() {
+  const { plans, entry } = activePlanEntry();
+  $("#plan-empty").hidden = !!entry;
+  $("#plan-content").hidden = !entry;
+  if (!entry) return;
+  const program = entry.program;
+  const inst = institutionById(program.institutionId);
+  const plan = makePlan(program);
+
+  const picker = $("#active-plan");
+  picker.closest(".field").hidden = plans.length < 2;
+  picker.replaceChildren(...plans.map(({ key, program: item }) =>
+    new Option(institutionById(item.institutionId).name + " — " + item.name + " (" + item.admissionCycle + ")", key)));
+  picker.value = entry.key;
+
+  const content = $("#plan-content");
+  bind(content, "admission-cycle", "Приём " + text(program.admissionCycle) + (program.dataMode === "demo" ? " · Демо" : ""));
+  bind(content, "institution-name", inst.name);
+  bind(content, "program-name", program.name);
+  bind(content, "plan-progress", plan.progress.done + " из " + plan.progress.total);
+  const bar = $("#plan-progress");
+  bar.max = Math.max(plan.progress.total, 1);
+  bar.value = plan.progress.done;
+
+  $("#plan-no-tasks").hidden = plan.tasks.length > 0;
+  $("#plan-tasks").replaceChildren(...plan.tasks.map((task) => {
+    const row = clone("plan-task-template");
+    row.dataset.status = task.done ? "done" : task.status;
+    const box = $('[data-action="toggle-task"]', row);
+    box.dataset.task = task.id;
+    box.checked = task.done;
+    box.disabled = task.doneBy === "profile";
+    bind(row, "label", task.label);
+    bind(row, "reason", (task.doneBy === "user" ? "Отмечено вручную — это ваша отметка, а не данные профиля. " : "") + task.reason + taskDeadlineText(task.deadline));
+    bind(row, "status-label", taskStatusLabel(task));
+    return row;
+  }));
+
+  const next = plan.tasks.find((task) => !task.done);
+  $("#plan-next-step").textContent = next ? next.label : "Все задачи выполнены.";
+  const deadline = deadlineView(plan);
+  const deadlineNode = $("#plan-deadline");
+  deadlineNode.dataset.deadlineKind = deadline.kind;
+  deadlineNode.textContent = deadline.label;
+  const personal = plan.tasks.map((task) => task.deadline).filter((d) => d && d.state === "personal").sort((a, b) => a.date.localeCompare(b.date))[0];
+  $("#plan-personal-deadline").textContent = personal ? formatDeadline(personal.date) : "Не задан";
+
+  const app = plan.application;
+  const url = app.canApply ? safeUrl(app.url) : null;
+  setLink($("#application-link"), url, "Открыть официальный портал");
+  let status;
+  if (app.state === "closed") status = closedLabel(plan) + ". Подать заявку на этот цикл уже нельзя.";
+  else if (url) status = "Подача через официальный ресурс.";
+  else status = "Адрес подачи уточняется." + (app.portal ? " Справочно: портал " + app.portal + " (ссылка не подтверждена)." : "");
+  $("#submission-status").textContent = status;
+
+  const mark = $('[data-action="mark-submitted"]');
+  mark.checked = !!plan.userSubmitted;
+  const note = $("#submission-user-note");
+  note.hidden = !plan.userSubmitted;
+  note.textContent = plan.userSubmitted
+    ? "Ваша отметка" + (plan.userSubmitted.at ? " от " + new Date(plan.userSubmitted.at).toLocaleDateString("ru-RU") : "") + ". Это не номер заявки и не ответ портала."
+    : "";
+}
+
+/* ---------- маршрутизация ---------- */
+function currentRoute() {
+  const requested = location.hash.slice(1);
+  return Object.hasOwn(ROUTES, requested) ? requested : "catalog";
 }
 
 function render() {
-  const requested = location.hash.slice(1);
-  const page = Object.hasOwn(labels, requested) ? requested : "catalog";
-  document.querySelector("#location").textContent = labels[page];
-  for (const link of document.querySelectorAll("nav a")) {
-    if (link.hash === "#" + page) link.setAttribute("aria-current", "page");
+  const route = currentRoute();
+  $("#location").textContent = ROUTES[route];
+  for (const link of $$(".main-nav a")) {
+    if (link.dataset.route === route) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  main.innerHTML = ({ catalog, profile, check, plan })[page]();
-  if (lastPage && lastPage !== page) {
+  for (const screen of $$(".screen", main)) screen.hidden = screen.id !== route;
+  ({ catalog: renderCatalog, profile: renderProfile, check: renderCheck, plan: renderPlan })[route]();
+  if (lastRoute && lastRoute !== route) {
     window.scrollTo(0, 0);
-    main.querySelector("h1")?.focus({ preventScroll: true });
+    $("#" + route + "-title")?.focus({ preventScroll: true });
   }
-  lastPage = page;
+  lastRoute = route;
 }
 
+function go(route) {
+  if (location.hash === "#" + route) render();
+  else location.hash = route;
+}
+
+/* ---------- события ---------- */
 main.addEventListener("click", (event) => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  if (button.dataset.filter) {
-    category = button.dataset.filter;
-    render();
-    main.querySelector(`[data-filter="${category}"]`)?.focus();
-  } else if (button.dataset.pick) {
-    state.selected = button.dataset.pick;
+  const target = event.target.closest("[data-action]");
+  if (!target) return;
+  const action = target.dataset.action;
+  if (action === "open-institution") {
+    event.preventDefault();
+    const inst = institutionById(target.dataset.id);
+    if (!inst) return;
+    state.selected = inst.id;
+    state.selectedProgram = inst.programs[0] ? inst.programs[0].id : "";
+    state.selectedCycle = "";
     save();
-    changePage("check");
-  } else if (Object.hasOwn(button.dataset, "demoProfile")) {
-    const form = button.form;
-    for (const [name, value] of Object.entries({ grade: "grade9", schoolRecord: "no", photo: "yes", certificate: "" })) {
-      form.elements[name].value = value;
-    }
-    form.elements[0].focus();
-  } else if (Object.hasOwn(button.dataset, "createPlan")) {
-    const school = selectedInstitution();
-    if (school) {
-      state.plans[school.id] = buildPlan(school, state.plans[school.id]);
-      save();
-      changePage("plan");
-    }
+    go("check");
+  } else if (action === "retry-catalog") {
+    loadCatalog();
+  } else if (action === "fill-demo-profile") {
+    const form = $("#profile-form");
+    for (const [key, value] of Object.entries(DEMO_PROFILE)) form.elements[key].value = value;
+    form.elements.grade.focus();
+    $("#profile-feedback").hidden = false;
+    $("#profile-feedback").textContent = "Демо-профиль заполнен. Нажмите «Сохранить профиль».";
+  } else if (action === "create-plan") {
+    const program = selectedProgram();
+    if (!program) return;
+    const existed = !!state.plans[storageKey(program)];
+    persistPlan(program, makePlan(program));
+    save();
+    announce(existed ? "План открыт" : "План создан");
+    go("plan");
   }
 });
 
 main.addEventListener("submit", (event) => {
+  if (event.target.id === "catalog-filters") { event.preventDefault(); renderCatalog(); return; }
   if (event.target.id !== "profile-form") return;
   event.preventDefault();
-  state.profile = Object.fromEntries(new FormData(event.target));
-  if (save()) announce("Профиль сохранён");
-  changePage(selectedInstitution() ? "check" : "catalog");
+  const form = event.target;
+  state.profile = cleanProfile(Object.fromEntries(PROFILE_KEYS.map((key) => [key, form.elements[key].value])));
+  const ok = save();
+  $("#profile-error").hidden = ok;
+  const feedback = $("#profile-feedback");
+  feedback.hidden = !ok;
+  feedback.textContent = ok ? "Профиль сохранён." : "";
+  if (ok) announce("Профиль сохранён");
 });
 
-main.addEventListener("change", ({ target }) => {
-  if (target.id === "active-plan") {
-    state.selected = target.value;
+main.addEventListener("input", (event) => {
+  if (event.target.id === "catalog-search") renderCatalog(false);
+});
+
+main.addEventListener("reset", (event) => {
+  if (event.target.id === "catalog-filters") setTimeout(renderCatalog);
+});
+
+main.addEventListener("change", (event) => {
+  const target = event.target;
+  if (target.closest("#catalog-filters")) {
+    if (target.name === "category") $("#catalog-region").value = "";
+    renderCatalog(false);
+  } else if (target.id === "program-selection") {
+    state.selectedProgram = target.value;
     save();
-    render();
-    document.querySelector("#active-plan")?.focus();
-  } else if (target.dataset.task) {
-    const { school, task } = target.dataset;
-    state.plans[school][task] = target.checked;
-    if (save()) announce(target.checked ? "Задача выполнена" : "Задача снова открыта");
-    render();
-    main.querySelector(`[data-task="${task}"]`)?.focus();
+    renderCheck();
+  } else if (target.id === "cycle-selection") {
+    state.selectedCycle = target.value;
+    save();
+    renderCheck();
+  } else if (target.id === "active-plan") {
+    state.activePlan = target.value;
+    save();
+    renderPlan();
+    $("#active-plan").focus();
+  } else if (target.dataset.action === "toggle-task") {
+    const { entry } = activePlanEntry();
+    if (!entry) return;
+    const plan = Logic.setManualMark(makePlan(entry.program), target.dataset.task, target.checked, new Date().toISOString());
+    persistPlan(entry.program, plan);
+    if (save()) announce(target.checked ? "Задача отмечена" : "Отметка снята");
+    renderPlan();
+    $(`[data-task="${CSS.escape(target.dataset.task)}"]`)?.focus();
+  } else if (target.dataset.action === "mark-submitted") {
+    const { entry } = activePlanEntry();
+    if (!entry) return;
+    const plan = Logic.setUserSubmitted(makePlan(entry.program), target.checked, new Date().toISOString());
+    persistPlan(entry.program, plan);
+    if (save()) announce(target.checked ? "Подача отмечена (личная отметка)" : "Отметка о подаче снята");
+    renderPlan();
   }
 });
 
 window.addEventListener("hashchange", render);
+
+/* ---------- запуск ---------- */
+mount();
+try {
+  const probe = "qadam.storage-probe";
+  localStorage.setItem(probe, "1");
+  localStorage.removeItem(probe);
+} catch {
+  setStorageWarning(true);
+}
 render();
+loadCatalog();
