@@ -524,8 +524,7 @@ function formatClock(ms) {
 
 function practiceBadge(test) {
   const o = test.official;
-  if (o.maxScore) return t("{q} вопросов · {max} баллов", { q: o.questions, max: o.maxScore });
-  return t("2 этапа отбора");
+  return t("{q} вопросов · {max} баллов", { q: o.questions, max: o.maxScore });
 }
 
 function confidenceBadge(confidence) {
@@ -540,7 +539,7 @@ function practiceCard(test) {
   const facts = el("dl", { className: "deadline-list practice-facts" });
   for (const fact of test.official.facts) {
     facts.append(el("div", {}, el("dt", { text: loc(fact.label) }),
-      el("dd", {}, el("span", { text: loc(fact.value) }), " ", confidenceBadge(fact.confidence))));
+      el("dd", {}, el("span", { text: loc(fact.value) }), ...(fact.confidence ? [" ", confidenceBadge(fact.confidence)] : []))));
   }
   const sources = el("ul", { className: "practice-sources" });
   for (const source of test.sources) {

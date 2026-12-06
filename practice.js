@@ -1,4 +1,4 @@
-/* Qadam · practice.js — пробные тесты (ВУЗ по формату DTM/BMBA, академический лицей, Президентские школы).
+/* Qadam · practice.js — пробные тесты (ВУЗ по формату DTM/BMBA и академический лицей).
  * Вопросы оригинальные, написаны для Qadam; официальные банки вопросов не копируются.
  * Форматы реальных экзаменов взяты из опубликованных источников (см. sources) и помечены уровнем доверия:
  *   official — сайт госоргана; media — СМИ пересказывают официальный приказ; unverified — не нашли подтверждения.
@@ -14,11 +14,7 @@
 })(typeof self !== "undefined" ? self : this, () => {
   const L = (ru, uz) => ({ ru, uz });
 
-  const PASSAGES = {
-    dilnoza: "Dilnoza lives in Samarkand. Every Saturday she volunteers at the city library, where she helps younger children choose books. "
-      + "Last month the library opened a small robotics corner, and Dilnoza now spends half of her time there teaching kids to build simple robots. "
-      + "She says that teaching others has helped her understand the subject better herself."
-  };
+  const PASSAGES = {};
 
   const TESTS = [
     {
@@ -132,20 +128,20 @@
       sampleNote: L("Пример направления «Точные науки-1»: математика + физика. Предметы зависят от направления.",
         "«Aniq fanlar-1» yo‘nalishi namunasi: matematika + fizika. Fanlar yo‘nalishga bog‘liq."),
       official: {
-        questions: 60, maxScore: 146, minutes: null,
+        questions: 60, maxScore: 146, minutes: 120,
         facts: [
           { label: L("Предмет 1 направления", "Yo‘nalishning 1-fani"), value: L("20 вопросов × 3,1 балла = 62", "20 ta savol × 3,1 ball = 62"), confidence: "media" },
           { label: L("Предмет 2 направления", "Yo‘nalishning 2-fani"), value: L("20 вопросов × 3,1 балла = 62", "20 ta savol × 3,1 ball = 62"), confidence: "media" },
           { label: L("Блок IQ", "IQ bloki"), value: L("20 вопросов × 1,1 балла = 22", "20 ta savol × 1,1 ball = 22"), confidence: "media" },
           { label: L("Максимум", "Maksimal ball"), value: L("60 вопросов, 146 баллов (2026/2027 и 2027/2028)", "60 ta savol, 146 ball (2026/2027 va 2027/2028)"), confidence: "media" },
-          { label: L("Время", "Vaqt"), value: L("Нужно уточнить", "Aniqlashtirish kerak"), confidence: "unverified" }
+          { label: L("Время", "Vaqt"), value: L("зависит от направления, чаще всего 2 часа", "yo‘nalishga bog‘liq, ko‘pincha 2 soat"), confidence: null }
         ]
       },
       sources: [
         { label: L("Talimxabarlari.uz: предметы, число вопросов и баллы (2027/2028)", "Talimxabarlari.uz: fanlar, savollar soni va ballar (2027/2028)"), url: "https://talimxabarlari.uz/82680/", confidence: "media" },
         { label: L("Infoedu.uz: тест лицея — 60 вопросов, 146 баллов", "Infoedu.uz: litsey testi — 60 ta savol, 146 ball"), url: "https://infoedu.uz/akademik-litsey-testi-60-ta-savol-146-ball", confidence: "media" }
       ],
-      recommendedMinutes: null,
+      recommendedMinutes: 30,
       blocks: [
         {
           id: "subject1", weight: 3.1, officialQuestions: 20,
@@ -194,69 +190,6 @@
               why: L("Куб — объёмная фигура, остальные — плоские.", "Kub — fazoviy jism, qolganlari — tekis shakllar.") },
             { id: "l-q5", q: L("3 ручки стоят 4500 сум. Сколько стоят 5 таких ручек?", "3 ta ruchka 4500 so‘m turadi. Shunday 5 ta ruchka qancha turadi?"),
               options: [L("6000 сум", "6000 so‘m"), L("7500 сум", "7500 so‘m"), L("9000 сум", "9000 so‘m"), L("7000 сум", "7000 so‘m")], answer: 1, why: "4500 / 3 × 5 = 7500" }
-          ]
-        }
-      ]
-    },
-    {
-      id: "presidential",
-      icon: "stars",
-      tone: "tone-amber",
-      title: L("Президентские школы: пробный тест", "Prezident maktablari: sinov testi"),
-      audience: L("Отбор проходит в два этапа. Финальный этап — математика (критическое мышление и решение задач) и английский язык.",
-        "Saralash ikki bosqichda o‘tadi. Yakuniy bosqich — matematika (tanqidiy fikrlash va masala yechish) va ingliz tili."),
-      sampleNote: L("Вопросы — тренировочные, в духе финального этапа. Баллы за вопрос официально не опубликованы, поэтому считаем долю верных ответов.",
-        "Savollar mashq uchun, yakuniy bosqich uslubida. Savol uchun ball rasman e’lon qilinmagan, shuning uchun to‘g‘ri javoblar ulushi hisoblanadi."),
-      official: {
-        questions: 80, maxScore: null, minutes: null,
-        facts: [
-          { label: L("Предметы (спецификация 2026)", "Fanlar (2026 spetsifikatsiyasi)"), value: L("английский язык, математика, Thinking Skills", "ingliz tili, matematika, Thinking Skills"), confidence: "official" },
-          { label: L("Этап 1 (25 июня 2026)", "1-bosqich (2026-yil 25-iyun)"), value: L("отбор: проходят 20 кандидатов на место", "saralash: bir o‘ringa 20 nomzod o‘tadi"), confidence: "media" },
-          { label: L("Этап 2 (17 июля 2026)", "2-bosqich (2026-yil 17-iyul)"), value: L("математика — 40 вопросов (критическое мышление и решение задач), английский — 40 (Grammar и Reading)", "matematika — 40 ta savol (tanqidiy fikrlash va masala yechish), ingliz tili — 40 ta (Grammar va Reading)"), confidence: "media" },
-          { label: L("Баллы и время", "Ball va vaqt"), value: L("Нужно уточнить", "Aniqlashtirish kerak"), confidence: "unverified" }
-        ]
-      },
-      sources: [
-        { label: L("Агентство ПИИМА (gov.uz): спецификации экзаменов 2026", "PIIMA agentligi (gov.uz): 2026 imtihon spetsifikatsiyalari"), url: "https://gov.uz/oz/ima/news/view/159907", confidence: "official" },
-        { label: L("Talimxabarlari.uz: этапы отбора 2026", "Talimxabarlari.uz: 2026 saralash bosqichlari"), url: "https://talimxabarlari.uz/74327/", confidence: "media" }
-      ],
-      recommendedMinutes: null,
-      blocks: [
-        {
-          id: "math", weight: null, officialQuestions: 40,
-          title: L("Математика: критическое мышление и задачи", "Matematika: tanqidiy fikrlash va masalalar"),
-          questions: [
-            { id: "p-m1", q: L("Часы показывают 3:00. Какой угол между стрелками?", "Soat 3:00 ni ko‘rsatmoqda. Millar orasidagi burchak qancha?"),
-              options: ["45°", "90°", "120°", "180°"], answer: 1, why: L("3 деления по 30°.", "30° dan 3 bo‘lak.") },
-            { id: "p-m2", q: L("В классе 30 учеников: 18 учат английский, 15 — немецкий, 5 не учат ни одного. Сколько учат оба языка?",
-              "Sinfda 30 o‘quvchi: 18 nafari ingliz tili, 15 nafari nemis tilini o‘rganadi, 5 nafari hech birini o‘rganmaydi. Ikkala tilni nechta o‘quvchi o‘rganadi?"),
-              options: ["8", "3", "5", "10"], answer: 0, why: "30 − 5 = 25;  18 + 15 − 25 = 8" },
-            { id: "p-m3", q: L("Число умножили на 4 и прибавили 6, получили 34. Какое это число?", "Son 4 ga ko‘paytirilib, 6 qo‘shildi va 34 chiqdi. Bu qaysi son?"),
-              options: ["6", "7", "8", "10"], answer: 1, why: "(34 − 6) / 4 = 7" },
-            { id: "p-m4", q: L("Али старше Вали. Вали старше Сами. Кто младше всех?", "Ali Validan katta. Vali Samidan katta. Eng kichigi kim?"),
-              options: [L("Али", "Ali"), L("Вали", "Vali"), L("Сами", "Sami"), L("Нельзя определить", "Aniqlab bo‘lmaydi")], answer: 2,
-              why: L("Али > Вали > Сами.", "Ali > Vali > Sami.") },
-            { id: "p-m5", q: L("Сколько всего квадратов (любого размера) в сетке 3 × 3?", "3 × 3 katakli to‘rda jami nechta kvadrat bor (har qanday o‘lchamdagi)?"),
-              options: ["9", "10", "13", "14"], answer: 3, why: "9 + 4 + 1 = 14" },
-            { id: "p-m6", q: L("Продолжите ряд: 1, 1, 2, 3, 5, 8, …", "Qatorni davom ettiring: 1, 1, 2, 3, 5, 8, …"), options: ["11", "12", "13", "16"], answer: 2,
-              why: L("Каждое число — сумма двух предыдущих.", "Har bir son oldingi ikkitasining yig‘indisi.") }
-          ]
-        },
-        {
-          id: "english", weight: null, officialQuestions: 40,
-          title: L("Английский язык: Grammar и Reading", "Ingliz tili: Grammar va Reading"),
-          questions: [
-            { id: "p-g1", q: "There ___ many books on the shelf.", options: ["is", "are", "be", "was"], answer: 1, why: "many books → are" },
-            { id: "p-g2", q: "He is the ___ student in our class.", options: ["tall", "taller", "tallest", "most tall"], answer: 2,
-              why: L("Превосходная степень: the tallest.", "Orttirma daraja: the tallest.") },
-            { id: "p-g3", q: "I ___ my homework yet.", options: ["haven't finished", "didn't finish", "don't finish", "not finished"], answer: 0,
-              why: L("С yet — Present Perfect.", "yet bilan — Present Perfect.") },
-            { id: "p-r1", passage: "dilnoza", q: "Where does Dilnoza volunteer?", options: ["At a school", "At the city library", "At a museum", "At a robotics company"], answer: 1,
-              why: "“…she volunteers at the city library…”" },
-            { id: "p-r2", passage: "dilnoza", q: "What changed last month?", options: ["Dilnoza moved to Samarkand", "The library closed", "A robotics corner opened", "Dilnoza started school"], answer: 2,
-              why: "“Last month the library opened a small robotics corner…”" },
-            { id: "p-r3", passage: "dilnoza", q: "What has teaching given Dilnoza?", options: ["A better understanding of the subject", "Money", "A new robot", "More free time"], answer: 0,
-              why: "“…teaching others has helped her understand the subject better herself.”" }
           ]
         }
       ]
