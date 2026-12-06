@@ -12,7 +12,8 @@ const I18n = window.QadamI18n;
 const { t } = I18n;
 const ROUTES = {
   home: "Главная", catalog: "Каталог", profile: "Мой профиль", check: "Проверка", plan: "Мой план",
-  compare: "Сравнение", advisor: "Помощник", saved: "Избранное", scholarships: "Гранты", courses: "Курсы", tests: "Пробные тесты"
+  compare: "Сравнение", advisor: "Помощник", saved: "Избранное", scholarships: "Гранты", courses: "Курсы", tests: "Пробные тесты",
+  ai: "ИИ-помощник"
 };
 const Practice = window.QadamPractice;
 const COURSE_TOPICS = { ielts: "IELTS", sat: "SAT", coding: "Программирование" };
@@ -117,6 +118,8 @@ function readState() {
     syncOwner: typeof saved.syncOwner === "string" ? saved.syncOwner : "",   // id аккаунта, которому принадлежат локальные данные
     syncDirty: saved.syncDirty === true,                                      // есть локальные изменения, не дошедшие до сервера
     practice: cleanPracticeResults(saved.practice),
+    // История попыток для разбора (ai.js, docs/07 §2): [{testId, title, track, percent, correct, total, blocks, takenAt}], ≤ 200.
+    practiceHistory: window.QadamAI ? window.QadamAI.cleanHistory(saved.practiceHistory) : [],
     plans
   };
 }
@@ -650,8 +653,10 @@ function finishPractice() {
   result.elapsed = Date.now() - practice.startedAt;
   practice.result = result;
   const previous = state.practice[practice.testId];
-  state.practice[practice.testId] = { date: new Date().toISOString(), correct: result.correct, total: result.total,
+  const takenAt = new Date().toISOString();
+  state.practice[practice.testId] = { date: takenAt, correct: result.correct, total: result.total,
     percent: result.percent, estimate: result.estimate, best: Math.max(result.percent, previous?.best || 0) };
+  recordPracticeResult(practiceHistoryEntry(Practice.findTest(practice.testId), result, takenAt));
   if (save()) announce(t("Результат сохранён в этом браузере"));
   renderTests();
   window.scrollTo(0, 0);
@@ -732,6 +737,767 @@ function renderTests() {
   } else if (practice.result) renderPracticeResult(test);
   else renderPracticeRunner(test);
 }
+
+/* ---------- ИИ-помощник (ai.js, docs/07_AI_CONTRACT.md) ----------
+ * Разбор результатов (§2) считается в браузере и работает всегда. Чат, тест от ИИ и «Разбор от ИИ» —
+ * только когда сервер ответил GET /api/ai/status → enabled:true. Текст ИИ выводится только через textContent.
+ * История чата живёт в памяти вкладки (в localStorage не пишется).
+ */
+const AiLib = window.QadamAI || null;
+const AiClient = AiLib ? AiLib.createClient({}) : null;
+const AI_TRACKS = { university: "Университет", lyceum: "Лицей", presidential: "Президентская школа" };
+const AI_SUBJECTS = {
+  university: ["Математика", "Английский язык", "Родной язык", "История Узбекистана", "Физика", "Биология"],
+  lyceum: ["Математика", "Физика", "Родной язык", "Английский язык", "Логика"],
+  presidential: ["Математика", "Английский язык", "Логика"]
+};
+const AI_DIFFICULTY = { easy: "Лёгкий", medium: "Средний", hard: "Сложный" };
+const ai = {
+  tab: "analytics",
+  check: "idle",            // idle | checking | done
+  state: "offline",         // enabled | disabled | unsupported | offline | error
+  status: null,
+  provider: "",
+  contextOff: false,
+  chat: [], chatBusy: false, chatError: null, draft: "",
+  gen: { track: "lyceum", subject: "", count: "5", difficulty: "medium", lang: "" },
+  genBusy: false, genError: null,
+  run: null,                // { test, answers, startedAt, provider, model, result }
+  analysis: null, analysisBusy: false, analysisError: null,
+  pulledFor: ""
+};
+
+function icon(name, className = "") {
+  const node = el("span", { className: "icon" + (className ? " " + className : ""), text: name });
+  node.setAttribute("aria-hidden", "true");
+  return node;
+}
+function aiEnabled() { return ai.state === "enabled" && !!AiClient; }
+function aiHistory() { return AiLib ? AiLib.withLegacy(state.practiceHistory, state.practice) : []; }
+function aiErrorText(info) { return t(info.text, info.values); }
+function aiProviderLabel(id) {
+  const provider = ai.status && ai.status.providers.find((p) => p.id === id);
+  return provider ? provider.label : (id || "");
+}
+
+/** Результат пробного теста practice.js → запись истории (форма docs/07 §1). Названия — на исходном (русском) языке. */
+function practiceHistoryEntry(test, result, takenAt) {
+  if (!test || !result) return null;
+  return {
+    testId: test.id, title: Practice.localize(test.title, "ru"), track: test.id, percent: result.percent,
+    correct: result.correct, total: result.total, takenAt,
+    blocks: test.blocks.map((block, i) => ({ id: block.id, title: Practice.localize(block.title, "ru"),
+      correct: result.blocks[i].correct, total: result.blocks[i].total }))
+  };
+}
+/** В историю (≤ 200) и — если пользователь вошёл — на сервер. Ошибка сервера не мешает: копия остаётся в браузере. */
+function recordPracticeResult(entry) {
+  if (!AiLib || !entry) return;
+  state.practiceHistory = AiLib.addResults(state.practiceHistory, entry);
+  ai.analysis = null;
+  if (AiClient && backendSeen && Backend.isOnline() && Backend.user()) AiClient.saveResult(entry).catch(() => {});
+}
+/** Вошли в аккаунт → подтянуть сохранённые на сервере попытки (один раз на аккаунт за сессию). */
+function pullServerResults() {
+  const uid = Backend.userId();
+  if (!AiClient || !backendSeen || !uid || ai.pulledFor === uid) return;
+  ai.pulledFor = uid;
+  AiClient.listResults().then((list) => {
+    if (!Array.isArray(list) || !list.length) return;
+    const before = state.practiceHistory.length;
+    state.practiceHistory = AiLib.addResults(state.practiceHistory, list);
+    if (state.practiceHistory.length === before) return;
+    save();
+    if (currentRoute() === "ai" && ai.tab === "analytics" && !ai.analysisBusy) renderAiAnalytics();
+  }).catch(() => { ai.pulledFor = ""; });
+}
+
+/** Выбранная в каталоге программа как контекст для ИИ (если пользователь не убрал её). */
+function aiContext() {
+  const program = selectedProgram();
+  if (!program) return null;
+  const inst = institutionById(program.institutionId);
+  return { programId: program.id, cycle: program.admissionCycle, category: program.category,
+    programName: t(program.name), institutionName: t(inst ? inst.name : program.institutionName || "") };
+}
+function aiTestTitle(testId, fallback) {
+  const test = Practice && Practice.findTest(testId);
+  if (test) return loc(test.title);
+  if (testId.startsWith("ai-")) return t("Тест от ИИ: {subject}", { subject: fallback || "…" });
+  return fallback || testId;
+}
+function aiBlockTitle(testId, blockId, fallback) {
+  const test = Practice && Practice.findTest(testId);
+  const block = test && test.blocks.find(({ id }) => id === blockId);
+  return block ? loc(block.title) : (fallback || blockId);
+}
+
+/* ---- проверка доступности ИИ ---- */
+function checkAi(force = false) {
+  if (!AiClient) { ai.check = "done"; ai.state = "offline"; return; }
+  if (ai.check === "checking" || (ai.check === "done" && !force)) return;
+  ai.check = "checking";
+  AiClient.status().then(({ state: aiState, status }) => {
+    ai.check = "done";
+    ai.state = aiState;
+    ai.status = status;
+    const configured = status ? status.providers.filter((p) => p.configured) : [];
+    if (!configured.some((p) => p.id === ai.provider)) ai.provider = status ? status.defaultProvider : "";
+    if (currentRoute() === "ai") renderAi({ keepFocus: true });
+  });
+}
+
+/* ---- экран ---- */
+function renderAi(options = {}) {
+  if (!AiLib) {
+    $("#ai-status").replaceChildren(el("p", { className: "notice notice-error", text: t("Не удалось загрузить модуль ИИ-помощника. Обновите страницу.") }));
+    return;
+  }
+  const focusId = options.keepFocus && document.activeElement && $("#ai").contains(document.activeElement) ? document.activeElement.id : "";
+  checkAi();
+  pullServerResults();
+  renderAiStatus();
+  for (const tab of $$('[role="tab"]', $("#ai"))) {
+    const selected = tab.dataset.tab === ai.tab;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+  }
+  for (const name of ["analytics", "chat", "test"]) {
+    const panel = $("#ai-panel-" + name);
+    panel.hidden = name !== ai.tab;
+    if (name !== ai.tab) panel.replaceChildren();
+  }
+  if (ai.tab === "analytics") renderAiAnalytics();
+  else if (ai.tab === "chat") renderAiChat();
+  else renderAiTest();
+  if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+}
+
+function renderAiStatus() {
+  const box = $("#ai-status");
+  if (ai.check !== "done") {
+    box.replaceChildren(el("p", { className: "ai-status-line" }, icon("progress_activity", "ai-spin"), el("span", { text: t("Проверяем, доступен ли ИИ…") })));
+    return;
+  }
+  if (!aiEnabled()) {
+    box.replaceChildren(aiUnavailableNotice(true));
+    return;
+  }
+  const select = el("select", { id: "ai-provider", name: "provider" });
+  for (const p of ai.status.providers) {
+    const option = new Option(p.configured ? p.label : t("{label} — не настроен на сервере", { label: p.label }), p.id);
+    option.disabled = !p.configured;
+    select.append(option);
+  }
+  select.value = ai.provider;
+  const current = ai.status.providers.find((p) => p.id === ai.provider);
+  const field = el("label", { className: "field ai-provider" }, el("span", { text: t("Модель ИИ") }), select,
+    el("small", { className: "ai-model", text: current && current.model ? t("модель: {model}", { model: current.model }) : "" }));
+  const limits = ai.status.limits;
+  const facts = el("div", { className: "ai-status-facts" },
+    el("p", { className: "ai-status-line" }, icon("check_circle", "ai-ok"), el("strong", { text: t("ИИ подключён") })));
+  if (limits.perHour) {
+    facts.append(el("p", { className: "practice-note", text: t("До {n} запросов в час.", { n: limits.perHour })
+      + (limits.signedIn || !backendSeen ? "" : " " + t("После входа в аккаунт лимит выше.")) }));
+  }
+  const missing = ai.status.providers.filter((p) => !p.configured);
+  if (missing.length) facts.append(el("p", { className: "practice-note", text: t("Недоступно: {list} — на сервере нет ключа.", { list: missing.map((p) => p.label).join(", ") }) }));
+  box.replaceChildren(el("div", { className: "panel ai-status-panel" }, facts, field));
+}
+
+/** Пояснение, почему ИИ недоступен (без ошибок и пустых страниц). */
+function aiUnavailableNotice(compact) {
+  const reasons = {
+    offline: ["cloud_off", "ИИ-помощник работает, когда сайт запущен с сервером.", "Сейчас сайт открыт без сервера (статическая версия). Разбор результатов работает и без ИИ."],
+    disabled: ["key_off", "ИИ не настроен на сервере.", "Администратор сервера ещё не добавил ключ OpenAI или Groq. Разбор результатов работает и без ИИ."],
+    unsupported: ["extension_off", "На этом сервере ИИ-помощник ещё не подключён.", "Сервер работает, но модуль ИИ на нём не установлен. Разбор результатов работает и без ИИ."],
+    error: ["error", "Не удалось узнать, доступен ли ИИ.", "Сервер ответил ошибкой. Попробуйте ещё раз чуть позже."]
+  };
+  const [iconName, title, detail] = reasons[ai.state] || reasons.offline;
+  const box = el("div", { className: (compact ? "notice " : "panel state ") + "ai-unavailable" },
+    icon(iconName), el("div", {}, el("p", { className: "state-title", text: t(title) }), el("p", { text: t(detail) })));
+  const actions = el("div", { className: "actions" });
+  if (ai.state === "error" || ai.state === "offline") {
+    const retry = el("button", { type: "button", className: "button button-secondary", text: t("Проверить ещё раз") });
+    retry.dataset.action = "ai-recheck";
+    actions.append(retry);
+  }
+  if (!compact) {
+    const toAnalytics = el("button", { type: "button", className: "button button-primary", text: t("Открыть разбор результатов") });
+    toAnalytics.dataset.action = "ai-tab";
+    toAnalytics.dataset.tab = "analytics";
+    actions.append(toAnalytics);
+  }
+  if (actions.children.length) box.lastElementChild.append(actions);
+  return box;
+}
+
+/* ---- разбор результатов ---- */
+function aiMeter(share) {
+  const bar = el("span", { className: "ai-meter" }, el("span", {}));
+  bar.firstChild.style.width = Math.round(share * 100) + "%";
+  bar.setAttribute("aria-hidden", "true");
+  return bar;
+}
+function aiTrendBadge(test) {
+  const info = AiLib.trendInfo(test);
+  const label = {
+    single: t("одна попытка"),
+    up: t("рост на {n} п.п.", { n: info.delta }),
+    down: t("снижение на {n} п.п.", { n: Math.abs(info.delta) }),
+    flat: t("без изменений")
+  }[info.kind];
+  const badge = el("span", { className: "badge ai-trend" }, icon(info.icon), el("span", { text: label }));
+  badge.dataset.trend = info.kind;
+  return badge;
+}
+function aiBlockList(blocks, kind) {
+  const list = el("ul", { className: "item-list ai-block-list" });
+  for (const b of blocks) {
+    const percent = Math.round(b.share * 100);
+    const row = el("li", { className: "item-row ai-block-row" });
+    row.dataset.kind = kind;
+    row.append(
+      el("div", { className: "ai-block-head" }, icon(kind === "weak" ? "priority_high" : "verified", "ai-block-icon"),
+        el("strong", { text: aiBlockTitle(b.testId, b.blockId, b.title) }),
+        el("span", { className: "ai-block-percent", text: percent + "%" })),
+      aiMeter(b.share),
+      el("small", { text: aiTestTitle(b.testId) + " · " + t("{c} из {n} верно за все попытки", { c: b.correct, n: b.total }) }));
+    list.append(row);
+  }
+  return list;
+}
+
+function renderAiAnalytics() {
+  const panel = $("#ai-panel-analytics");
+  const history = aiHistory();
+  const a = AiLib.analytics(history);
+  if (!a.attempts) {
+    const toTests = el("a", { className: "button button-primary", href: "#tests" }, icon("quiz"), el("span", { text: t("Перейти к пробным тестам") }));
+    const box = el("div", { className: "panel state ai-empty" }, icon("insights", "icon-tile tone-lavender"),
+      el("p", { className: "state-title", text: t("Пройдите пробный тест — здесь появится разбор") }),
+      el("p", { text: t("Покажем средний и лучший результат, динамику по каждому тесту, слабые и сильные блоки.") }),
+      el("div", { className: "actions" }, toTests));
+    if (aiEnabled()) {
+      const gen = el("button", { type: "button", className: "button button-secondary" }, icon("auto_awesome"), el("span", { text: t("Создать тест от ИИ") }));
+      gen.dataset.action = "ai-tab";
+      gen.dataset.tab = "test";
+      box.lastElementChild.append(gen);
+    }
+    panel.replaceChildren(box);
+    return;
+  }
+  const stat = (iconName, tone, value, label) => el("div", { className: "panel ai-stat" }, icon(iconName, "icon-tile " + tone),
+    el("div", {}, el("strong", { text: value }), el("small", { text: label })));
+  const stats = el("div", { className: "ai-stats" },
+    stat("history", "tone-lavender", String(a.attempts), t("попыток")),
+    stat("percent", "tone-lime", a.averagePercent + "%", t("средний результат")),
+    stat("emoji_events", "tone-amber", a.bestPercent + "%", t("лучший результат")));
+
+  const tests = el("ul", { className: "item-list" });
+  for (const test of a.byTest) {
+    tests.append(el("li", { className: "item-row ai-test-row" },
+      el("div", {}, el("strong", { text: aiTestTitle(test.testId, test.title) }),
+        el("small", { text: t("Попыток: {n} · первый {f}% · последний {l}% · лучший {b}%", { n: test.attempts, f: test.first, l: test.last, b: test.best }) })),
+      aiTrendBadge(test)));
+  }
+  const byTest = el("section", { className: "panel" }, el("h2", { text: t("По тестам") }), tests);
+
+  const hasBlocks = history.some((r) => r.blocks.length);
+  const weak = el("section", { className: "panel ai-blocks-panel" }, el("h2", {}, icon("priority_high"), el("span", { text: t("Над чем поработать") })),
+    a.weakBlocks.length ? aiBlockList(a.weakBlocks, "weak")
+      : el("p", { text: t(hasBlocks ? "Слабых блоков нет: везде не меньше 60% верных ответов." : "Разбор по блокам появится после следующего прохождения теста.") }));
+  const strong = el("section", { className: "panel ai-blocks-panel" }, el("h2", {}, icon("verified"), el("span", { text: t("Сильные стороны") })),
+    a.strongBlocks.length ? aiBlockList(a.strongBlocks, "strong")
+      : el("p", { text: t(hasBlocks ? "Пока нет блоков с результатом от 80%." : "Разбор по блокам появится после следующего прохождения теста.") }));
+  const method = el("p", { className: "practice-note", text: t("Как считаем: доля верных ответов по блоку за все попытки. Меньше 60% — зона роста, от 80% — сильная сторона. Считается в браузере, без ИИ.") });
+
+  panel.replaceChildren(stats, byTest, el("div", { className: "ai-blocks" }, weak, strong), method, aiAnalysisSection());
+}
+
+function aiAnalysisSection() {
+  const section = el("section", { className: "panel ai-analysis", id: "ai-analysis" });
+  section.append(el("h2", {}, icon("auto_awesome"), el("span", { text: t("Разбор от ИИ") })),
+    el("p", { text: t("ИИ посмотрит последние попытки (до 50) и предложит план подготовки.") }));
+  const ctx = aiContext();
+  if (ctx && !ai.contextOff) section.append(el("p", { className: "ai-goal" }, icon("flag"), el("span", { text: t("Цель: {institution} · {program}", { institution: ctx.institutionName, program: ctx.programName }) })));
+  const live = el("div", { className: "content-stack ai-analysis-result", id: "ai-analysis-result" });
+  live.setAttribute("aria-live", "polite");
+  if (!aiEnabled()) {
+    section.append(el("p", { className: "notice ai-inline-note", text: ai.check === "done" ? t({
+      disabled: "ИИ не настроен на сервере.", unsupported: "На этом сервере ИИ-помощник ещё не подключён.", error: "Не удалось узнать, доступен ли ИИ."
+    }[ai.state] || "ИИ-помощник работает, когда сайт запущен с сервером.") + " " + t("Разбор выше считается без ИИ.") : t("Проверяем, доступен ли ИИ…") }));
+    return section;
+  }
+  const button = el("button", { type: "button", id: "ai-analyze-button", className: "button button-primary" }, icon("auto_awesome"),
+    el("span", { text: t(ai.analysis ? "Обновить разбор от ИИ" : "Получить разбор от ИИ") }));
+  button.dataset.action = "ai-analyze";
+  button.disabled = ai.analysisBusy;
+  button.setAttribute("aria-busy", String(ai.analysisBusy));
+  section.append(el("div", { className: "actions" }, button), live);
+  paintAiAnalysis(live);
+  return section;
+}
+
+function paintAiAnalysis(live = $("#ai-analysis-result")) {
+  if (!live) return;
+  const parts = [];
+  if (ai.analysisBusy) parts.push(el("p", { className: "ai-status-line" }, icon("progress_activity", "ai-spin"), el("span", { text: t("ИИ разбирает ваши результаты…") })));
+  else if (ai.analysisError) {
+    const error = el("p", { className: "notice notice-error", text: aiErrorText(ai.analysisError) });
+    error.setAttribute("role", "alert");
+    parts.push(error);
+  } else if (ai.analysis) {
+    const r = ai.analysis;
+    if (r.summary) parts.push(el("div", { className: "ai-card ai-card-summary" }, el("h3", { text: t("Итог") }), el("p", { className: "ai-text", text: r.summary })));
+    const list = (title, items, iconName) => el("div", { className: "ai-card" }, el("h3", {}, icon(iconName), el("span", { text: title })),
+      items.length ? el("ul", {}, ...items.map((item) => el("li", { className: "ai-text", text: item }))) : el("p", { text: "—" }));
+    parts.push(el("div", { className: "ai-cards" }, list(t("Сильные стороны"), r.strengths, "verified"), list(t("Над чем поработать"), r.weaknesses, "priority_high")));
+    if (r.plan.length) {
+      const steps = el("ol", { className: "ai-plan" });
+      for (const step of r.plan) steps.append(el("li", {}, el("strong", { className: "ai-text", text: step.step }), step.why ? el("p", { className: "ai-text", text: step.why }) : ""));
+      parts.push(el("div", { className: "ai-card" }, el("h3", {}, icon("checklist"), el("span", { text: t("План действий") })), steps));
+    }
+    parts.push(aiDisclaimer(r.provider, r.model));
+  }
+  live.replaceChildren(...parts);
+  const button = $("#ai-analyze-button");
+  if (button) { button.disabled = ai.analysisBusy; button.setAttribute("aria-busy", String(ai.analysisBusy)); }
+}
+
+function aiDisclaimer(provider, model) {
+  const meta = [aiProviderLabel(provider), model].filter(Boolean).join(" · ");
+  return el("p", { className: "ai-disclaimer" }, icon("info"), el("span", { text: t(AiLib.DISCLAIMER) + (meta ? " (" + meta + ")" : "") }));
+}
+
+async function runAiAnalysis() {
+  if (!aiEnabled() || ai.analysisBusy) return;
+  const history = aiHistory();
+  if (!history.length) return;
+  const ctx = ai.contextOff ? null : aiContext();
+  ai.analysisBusy = true;
+  ai.analysisError = null;
+  paintAiAnalysis();
+  try {
+    const data = await AiClient.analyze(AiLib.analyzePayload(history, { goal: ctx && { programId: ctx.programId, cycle: ctx.cycle }, lang: state.language, provider: ai.provider }));
+    const clean = AiLib.cleanAnalysis(data);
+    if (!clean) throw new AiLib.AiError(502, "ai_bad_output", "");
+    ai.analysis = clean;
+  } catch (err) {
+    ai.analysisError = AiLib.errorMessage(err);
+  }
+  ai.analysisBusy = false;
+  paintAiAnalysis();
+  const live = $("#ai-analysis-result");
+  if (ai.analysis && !ai.analysisError && live) live.firstElementChild?.scrollIntoView({ block: "nearest" });
+}
+
+/* ---- вопросы (чат) ---- */
+function aiMessageNode(message) {
+  const mine = message.role === "user";
+  const node = el("div", { className: "ai-msg " + (mine ? "ai-msg-user" : "ai-msg-ai") });
+  node.append(el("span", { className: "sr-only", text: t(mine ? "Вы:" : "ИИ:") }), el("p", { className: "ai-text", text: message.content }));
+  if (!mine) {
+    const ctx = message.context;
+    if (ctx && (ctx.programName || ctx.institutionName)) {
+      node.append(el("small", { className: "ai-msg-context", text: t("С учётом программы: {name}", { name: [ctx.institutionName, ctx.programName].filter(Boolean).map((v) => t(v)).join(" · ") }) }));
+    }
+    node.append(aiDisclaimer(message.provider, message.model));
+  }
+  return node;
+}
+function aiPendingNode() {
+  return el("div", { className: "ai-msg ai-msg-ai ai-msg-pending", id: "ai-pending" }, icon("progress_activity", "ai-spin"), el("span", { text: t("ИИ готовит ответ…") }));
+}
+
+function renderAiChat() {
+  const panel = $("#ai-panel-chat");
+  if (!aiEnabled()) { panel.replaceChildren(ai.check === "done" ? aiUnavailableNotice(false) : el("p", { className: "state", text: t("Проверяем, доступен ли ИИ…") })); return; }
+  const head = el("div", { className: "section-bar" }, el("div", {}, el("h2", { text: t("Вопросы о поступлении") }),
+    el("p", { text: t("Спросите о документах, сроках, тестах или своих шансах. Квоты и требования ИИ берёт из каталога Qadam.") })));
+  if (ai.chat.length) {
+    const clear = el("button", { type: "button", className: "button button-secondary" }, icon("delete_sweep"), el("span", { text: t("Очистить чат") }));
+    clear.dataset.action = "ai-chat-clear";
+    clear.disabled = ai.chatBusy;
+    head.append(clear);
+  }
+
+  const ctxRow = el("div", { className: "ai-context", id: "ai-context" });
+  const ctx = aiContext();
+  if (ctx && !ai.contextOff) {
+    const remove = el("button", { type: "button", className: "icon-button ai-chip-remove" }, icon("close"));
+    remove.dataset.action = "ai-context-off";
+    remove.setAttribute("aria-label", t("Убрать контекст программы"));
+    ctxRow.append(el("span", { className: "ai-chip ai-chip-context" }, icon("school"),
+      el("span", { text: t("Контекст: {institution} · {program}", { institution: ctx.institutionName, program: ctx.programName }) }), remove));
+  } else if (ctx) {
+    const add = el("button", { type: "button", className: "button button-secondary" }, icon("add"), el("span", { text: t("Учитывать выбранную программу") }));
+    add.dataset.action = "ai-context-on";
+    ctxRow.append(add);
+  } else {
+    ctxRow.append(el("p", { className: "practice-note" }, el("span", { text: t("Выберите программу в каталоге — ИИ учтёт её требования и сроки.") + " " }),
+      el("a", { className: "source-link", href: "#catalog", text: t("Открыть каталог") })));
+  }
+
+  const log = el("div", { id: "ai-log", className: "ai-log" });
+  log.setAttribute("role", "log");
+  log.setAttribute("aria-live", "polite");
+  log.setAttribute("aria-label", t("Переписка с ИИ"));
+  if (!ai.chat.length) log.append(el("p", { className: "ai-log-empty", text: t("Здесь появятся ваши вопросы и ответы ИИ.") }));
+  log.append(...ai.chat.map(aiMessageNode));
+  if (ai.chatBusy) log.append(aiPendingNode());
+
+  const weak = AiLib.analytics(aiHistory()).weakBlocks[0];
+  const chips = el("div", { className: "ai-chips", id: "ai-chips" });
+  chips.setAttribute("role", "group");
+  chips.setAttribute("aria-label", t("Готовые вопросы"));
+  for (const s of AiLib.suggestions({ category: ctx && !ai.contextOff ? ctx.category : "", programName: ctx && !ai.contextOff ? ctx.programName : "",
+    weakBlock: weak ? aiBlockTitle(weak.testId, weak.blockId, weak.title) : "" })) {
+    const label = t(s.text, s.values || {});
+    const chip = el("button", { type: "button", className: "ai-chip ai-chip-question", text: label });
+    chip.dataset.action = "ai-ask";
+    chip.dataset.text = label;
+    chip.disabled = ai.chatBusy;
+    chips.append(chip);
+  }
+
+  const error = el("div", { id: "ai-chat-error" });
+  paintAiChatError(error);
+
+  const input = el("textarea", { id: "ai-chat-input", name: "message", rows: 3, maxLength: AiLib.MESSAGE_LIMIT, value: ai.draft,
+    placeholder: t("Например: какие документы нужны в лицей?") });
+  input.setAttribute("aria-describedby", "ai-chat-hint");
+  const send = el("button", { type: "submit", id: "ai-chat-send", className: "button button-primary" }, icon("send"), el("span", { text: t("Отправить") }));
+  send.disabled = ai.chatBusy;
+  send.setAttribute("aria-busy", String(ai.chatBusy));
+  const form = el("form", { id: "ai-chat-form", className: "ai-chat-form" },
+    el("label", { className: "field", htmlFor: "ai-chat-input" }, el("span", { text: t("Ваш вопрос") }), input),
+    el("div", { className: "ai-chat-actions" }, el("small", { id: "ai-chat-hint", className: "practice-note", text: t("Enter — отправить, Shift+Enter — новая строка. До 2000 символов.") }), send));
+  panel.replaceChildren(el("section", { className: "panel ai-chat" }, head, ctxRow, log, chips, error, form));
+  log.scrollTop = log.scrollHeight;
+}
+
+function paintAiChatError(box = $("#ai-chat-error")) {
+  if (!box) return;
+  if (!ai.chatError) { box.replaceChildren(); return; }
+  const note = el("div", { className: "notice notice-error ai-chat-error" }, el("span", { text: aiErrorText(ai.chatError) }));
+  note.setAttribute("role", "alert");
+  if (ai.chatError.retry) {
+    const retry = el("button", { type: "button", className: "button button-secondary" }, icon("refresh"), el("span", { text: t("Повторить") }));
+    retry.dataset.action = "ai-chat-retry";
+    note.append(retry);
+  }
+  box.replaceChildren(note);
+}
+
+function setAiChatBusy(busy) {
+  ai.chatBusy = busy;
+  const send = $("#ai-chat-send");
+  if (send) { send.disabled = busy; send.setAttribute("aria-busy", String(busy)); }
+  for (const chip of $$("#ai-chips button")) chip.disabled = busy;
+  const log = $("#ai-log");
+  if (log) {
+    $("#ai-pending")?.remove();
+    if (busy) log.append(aiPendingNode());
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
+async function sendAiChat(text, retry = false) {
+  if (!aiEnabled() || ai.chatBusy) return;
+  if (!retry) {
+    const content = String(text || "").trim().slice(0, AiLib.MESSAGE_LIMIT);
+    if (!content) return;
+    ai.chat.push({ role: "user", content });
+    ai.draft = "";
+    const input = $("#ai-chat-input");
+    if (input) input.value = "";
+    const log = $("#ai-log");
+    if (log) { log.querySelector(".ai-log-empty")?.remove(); log.append(aiMessageNode(ai.chat[ai.chat.length - 1])); }
+  }
+  ai.chatError = null;
+  paintAiChatError();
+  setAiChatBusy(true);
+  ensureAiClearButton();
+  const ctx = ai.contextOff ? null : aiContext();
+  let reply = null;
+  try {
+    const data = await AiClient.chat(AiLib.chatPayload(ai.chat, { lang: state.language, provider: ai.provider, programId: ctx && ctx.programId, cycle: ctx && ctx.cycle }));
+    if (!data || typeof data.reply !== "string" || !data.reply.trim()) throw new AiLib.AiError(502, "ai_bad_output", "");
+    reply = { role: "assistant", content: data.reply.trim(), provider: data.provider, model: data.model,
+      context: data.context && typeof data.context === "object" ? { programName: String(data.context.programName || ""), institutionName: String(data.context.institutionName || "") } : null };
+    ai.chat.push(reply);
+  } catch (err) {
+    ai.chatError = AiLib.errorMessage(err);
+  }
+  setAiChatBusy(false);
+  if (reply) $("#ai-log")?.append(aiMessageNode(reply));
+  paintAiChatError();
+  const log = $("#ai-log");
+  if (log) log.scrollTop = log.scrollHeight;
+  ensureAiClearButton();
+}
+/** Кнопка «Очистить чат» появляется после первого сообщения (без перерисовки ленты — иначе её заново зачитает экранный диктор). */
+function ensureAiClearButton() {
+  const bar = $("#ai-panel-chat .ai-chat > .section-bar");
+  if (!bar) return;
+  let clear = $('[data-action="ai-chat-clear"]', bar);
+  if (!clear && ai.chat.length) {
+    clear = el("button", { type: "button", className: "button button-secondary" }, icon("delete_sweep"), el("span", { text: t("Очистить чат") }));
+    clear.dataset.action = "ai-chat-clear";
+    bar.append(clear);
+  }
+  if (clear) clear.disabled = ai.chatBusy;
+}
+
+/* ---- тест от ИИ ---- */
+function renderAiTest() {
+  const panel = $("#ai-panel-test");
+  if (ai.run) { ai.run.result ? renderAiRunResult(panel) : renderAiRunner(panel); return; }
+  if (!aiEnabled()) { panel.replaceChildren(ai.check === "done" ? aiUnavailableNotice(false) : el("p", { className: "state", text: t("Проверяем, доступен ли ИИ…") })); return; }
+  const g = ai.gen;
+  if (!g.lang) g.lang = state.language;
+  const tracks = el("fieldset", { className: "categories ai-tracks" }, el("legend", { className: "ai-legend", text: t("Направление") }));
+  for (const [value, label] of Object.entries(AI_TRACKS)) {
+    const input = el("input", { type: "radio", name: "track", value, checked: g.track === value });
+    tracks.append(el("label", { className: "category" }, input, el("span", {}, el("strong", { text: t(label) }))));
+  }
+  const datalist = el("datalist", { id: "ai-subject-list" }, ...AI_SUBJECTS[g.track].map((s) => el("option", { value: t(s) })));
+  const subject = el("input", { id: "ai-subject", name: "subject", type: "text", maxLength: 80, required: true, value: g.subject, autocomplete: "off",
+    placeholder: t("Например, Математика") });
+  subject.setAttribute("list", "ai-subject-list");
+  const subjectChips = el("div", { className: "ai-chips" });
+  subjectChips.setAttribute("role", "group");
+  subjectChips.setAttribute("aria-label", t("Популярные предметы"));
+  for (const s of AI_SUBJECTS[g.track]) {
+    const chip = el("button", { type: "button", className: "ai-chip ai-chip-question", text: t(s) });
+    chip.dataset.action = "ai-subject";
+    chip.dataset.value = t(s);
+    chip.setAttribute("aria-pressed", String(g.subject === t(s)));
+    subjectChips.append(chip);
+  }
+  const select = (name, label, options, value) => {
+    const node = el("select", { id: "ai-gen-" + name, name });
+    for (const [v, text] of options) node.append(new Option(text, v));
+    node.value = value;
+    return el("label", { className: "field", htmlFor: "ai-gen-" + name }, el("span", { text: label }), node);
+  };
+  const counts = [3, 4, 5, 6, 7, 8, 9, 10].map((n) => [String(n), String(n)]);
+  const error = el("p", { id: "ai-gen-error", className: "notice notice-error", hidden: !ai.genError, text: ai.genError ? aiErrorText(ai.genError) : "" });
+  error.setAttribute("role", "alert");
+  const submit = el("button", { type: "submit", id: "ai-gen-submit", className: "button button-primary" }, icon(ai.genBusy ? "progress_activity" : "auto_awesome", ai.genBusy ? "ai-spin" : ""),
+    el("span", { text: t(ai.genBusy ? "ИИ составляет тест…" : "Создать тест") }));
+  submit.disabled = ai.genBusy;
+  submit.setAttribute("aria-busy", String(ai.genBusy));
+  const status = el("p", { id: "ai-gen-status", className: "practice-note", text: ai.genBusy ? t("Обычно это занимает 10–30 секунд.") : "" });
+  status.setAttribute("role", "status");
+  const form = el("form", { id: "ai-gen-form", className: "panel ai-gen-form" },
+    el("h2", { text: t("Тест от ИИ") }),
+    el("p", { text: t("ИИ составит тренировочные вопросы с пояснениями. Это не официальные задания: проверяйте важное по источникам.") }),
+    tracks,
+    el("label", { className: "field", htmlFor: "ai-subject" }, el("span", { text: t("Предмет") }), subject), datalist, subjectChips,
+    el("div", { className: "ai-gen-grid" },
+      select("count", t("Количество вопросов"), counts, g.count),
+      select("difficulty", t("Сложность"), Object.entries(AI_DIFFICULTY).map(([v, l]) => [v, t(l)]), g.difficulty),
+      select("lang", t("Язык вопросов"), [["ru", "Русский"], ["uz", "Oʻzbekcha"]], g.lang)),
+    error, el("div", { className: "actions" }, submit), status);
+  if (g.track === "presidential") form.insertBefore(el("p", { className: "notice ai-inline-note", text: t("Встроенного теста для Президентских школ нет — тест от ИИ поможет потренироваться в математике и английском.") }), error);
+  panel.replaceChildren(form);
+}
+
+async function generateAiTest() {
+  if (!aiEnabled() || ai.genBusy) return;
+  const body = AiLib.generatePayload({ ...ai.gen, provider: ai.provider });
+  if (body.error) {
+    ai.genError = { text: "Укажите предмет, например «Математика».", values: {} };
+    renderAiTest();
+    $("#ai-subject")?.focus();
+    return;
+  }
+  ai.genBusy = true;
+  ai.genError = null;
+  renderAiTest();
+  $("#ai-gen-submit")?.focus({ preventScroll: true });
+  let run = null;
+  try {
+    const data = await AiClient.generate(body);
+    const test = AiLib.cleanAiTest(data && data.test);
+    if (!test) throw new AiLib.AiError(502, "ai_bad_output", "");
+    if (!test.track) test.track = body.track;
+    if (!test.subject) test.subject = body.subject;
+    run = { test, answers: {}, startedAt: Date.now(), provider: data.provider, model: data.model, result: null };
+  } catch (err) {
+    ai.genError = AiLib.errorMessage(err);
+  }
+  ai.genBusy = false;
+  ai.run = run;
+  if (currentRoute() !== "ai" || ai.tab !== "test") return;
+  renderAiTest();
+  if (run) { window.scrollTo(0, 0); $("#ai-run-form input")?.focus({ preventScroll: true }); }
+}
+
+function renderAiRunner(panel) {
+  const { test } = ai.run;
+  const back = el("button", { type: "button", className: "button button-secondary" }, icon("arrow_back"), el("span", { text: t("К настройкам теста") }));
+  back.dataset.action = "ai-run-exit";
+  const progress = el("span", { id: "ai-run-progress", className: "badge" });
+  const bar = el("div", { className: "practice-bar" }, back, el("strong", { text: test.title }), progress);
+  const meta = [aiProviderLabel(ai.run.provider), ai.run.model].filter(Boolean).join(" · ");
+  const intro = el("p", { className: "notice practice-intro", text: t("Вопросы составил ИИ{meta}. Возможны ошибки — это тренировка, а не официальные задания.", { meta: meta ? " (" + meta + ")" : "" }) });
+  const section = el("section", { className: "panel practice-block", lang: test.lang });
+  section.append(el("h2", { text: test.subject || test.title }),
+    el("p", { className: "practice-block-meta", text: [t(AI_TRACKS[test.track] || ""), t(AI_DIFFICULTY[test.difficulty] || ""), t("{n} вопросов", { n: test.questions.length })].filter(Boolean).join(" · ") }));
+  test.questions.forEach((question, i) => {
+    const fieldset = el("fieldset", { className: "practice-question" }, el("legend", { className: "ai-text", text: (i + 1) + ". " + question.q }));
+    question.options.forEach((option, index) => {
+      const input = el("input", { type: "radio", name: question.id, value: String(index), checked: ai.run.answers[question.id] === index });
+      fieldset.append(el("label", { className: "practice-option" }, input, el("span", { className: "practice-letter", text: "ABCD"[index] }), el("span", { text: option })));
+    });
+    section.append(fieldset);
+  });
+  const form = el("form", { id: "ai-run-form", className: "content-stack" }, section,
+    el("div", { className: "actions" }, el("button", { type: "submit", className: "button button-primary", text: t("Завершить и проверить") })));
+  panel.replaceChildren(bar, intro, form);
+  updateAiRunProgress();
+}
+function updateAiRunProgress() {
+  const badge = $("#ai-run-progress");
+  if (badge && ai.run) badge.textContent = t("Отвечено {a} из {n}", { a: Object.keys(ai.run.answers).length, n: ai.run.test.questions.length });
+}
+function finishAiRun() {
+  if (!ai.run || ai.run.result) return;
+  const takenAt = new Date().toISOString();
+  const result = AiLib.scoreAiTest(ai.run.test, ai.run.answers, takenAt);
+  ai.run.result = result;
+  ai.run.elapsed = Date.now() - ai.run.startedAt;
+  recordPracticeResult(result);
+  if (save()) announce(t("Результат сохранён в этом браузере"));
+  renderAiTest();
+  window.scrollTo(0, 0);
+  $("#ai-panel-test h2")?.focus({ preventScroll: true });
+}
+function renderAiRunResult(panel) {
+  const { test, result, answers } = ai.run;
+  const summary = el("section", { className: "advisor-summary practice-summary" }, el("div", {},
+    el("h2", { tabIndex: -1, text: t("{c} из {n} верно ({p}%)", { c: result.correct, n: result.total, p: result.percent }) }),
+    el("p", { text: t("Тест от ИИ: {subject}", { subject: test.subject || test.title }) + " · " + t("время: {time}", { time: formatClock(ai.run.elapsed || 0) }) }),
+    el("p", { text: t("Результат добавлен в разбор.") })));
+  const list = el("ol", { className: "practice-review", lang: test.lang });
+  for (const q of test.questions) {
+    const given = answers[q.id];
+    const ok = given === q.answer;
+    const item = el("li", { className: "practice-review-item" });
+    item.dataset.status = ok ? "done" : "needed";
+    item.append(el("p", { className: "practice-review-q ai-text", text: q.q }),
+      el("p", {}, el("span", { className: "badge " + (ok ? "tone-lime" : "tone-coral") }, icon(ok ? "check" : given === undefined ? "remove" : "close"), " ", t(ok ? "Верно" : given === undefined ? "Нет ответа" : "Неверно")),
+        " ", el("span", { text: given === undefined ? "" : t("Ваш ответ: {a}", { a: "ABCD"[given] + ") " + q.options[given] }) })),
+      el("p", { text: t("Правильный ответ: {a}", { a: "ABCD"[q.answer] + ") " + q.options[q.answer] }) }));
+    if (q.why) item.append(el("p", { className: "practice-note ai-text", text: q.why }));
+    list.append(item);
+  }
+  const review = el("section", { className: "panel" }, el("h2", { text: t("Разбор ответов") }), list, aiDisclaimer(ai.run.provider, ai.run.model));
+  const again = el("button", { type: "button", className: "button button-primary" }, icon("replay"), el("span", { text: t("Ещё тест по этой теме") }));
+  again.dataset.action = "ai-gen-again";
+  const fresh = el("button", { type: "button", className: "button button-secondary" }, icon("tune"), el("span", { text: t("Новый тест") }));
+  fresh.dataset.action = "ai-run-exit";
+  const toAnalytics = el("button", { type: "button", className: "button button-secondary" }, icon("insights"), el("span", { text: t("Открыть разбор") }));
+  toAnalytics.dataset.action = "ai-tab";
+  toAnalytics.dataset.tab = "analytics";
+  panel.replaceChildren(summary, review, el("div", { className: "actions" }, again, fresh, toAnalytics));
+}
+
+/* ---- события экрана ---- */
+function selectAiTab(tab, focus) {
+  if (!["analytics", "chat", "test"].includes(tab)) return;
+  ai.tab = tab;
+  renderAi();
+  if (focus) $("#ai-tab-" + tab)?.focus();
+}
+
+main.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-action^='ai-']");
+  if (!target || !$("#ai").contains(target)) return;
+  const action = target.dataset.action;
+  if (action === "ai-tab") selectAiTab(target.dataset.tab, target.getAttribute("role") === "tab");
+  else if (action === "ai-recheck") { checkAi(true); renderAi(); }
+  else if (action === "ai-analyze") runAiAnalysis();
+  else if (action === "ai-ask") sendAiChat(target.dataset.text);
+  else if (action === "ai-chat-retry") sendAiChat("", true);
+  else if (action === "ai-chat-clear") {
+    ai.chat = [];
+    ai.chatError = null;
+    renderAiChat();
+    $("#ai-chat-input")?.focus();
+  } else if (action === "ai-context-off" || action === "ai-context-on") {
+    ai.contextOff = action === "ai-context-off";
+    ai.analysis = null;
+    renderAiChat();
+    (ai.contextOff ? $('[data-action="ai-context-on"]') : $('[data-action="ai-context-off"]'))?.focus();
+  } else if (action === "ai-subject") {
+    ai.gen.subject = target.dataset.value;
+    ai.genError = null;
+    renderAiTest();
+    $("#ai-subject")?.focus();
+  } else if (action === "ai-run-exit") {
+    ai.run = null;
+    renderAiTest();
+    $("#ai-subject")?.focus();
+  } else if (action === "ai-gen-again") {
+    ai.run = null;
+    generateAiTest();
+  }
+});
+
+main.addEventListener("keydown", (event) => {
+  const tab = event.target.closest && event.target.closest('#ai [role="tab"]');
+  if (tab) {
+    const tabs = $$('#ai [role="tab"]');
+    const index = tabs.indexOf(tab);
+    const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectAiTab(tabs[(next + tabs.length) % tabs.length].dataset.tab, true);
+    return;
+  }
+  if (event.target.id === "ai-chat-input" && event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    sendAiChat(event.target.value);
+  }
+});
+
+main.addEventListener("submit", (event) => {
+  const id = event.target.id;
+  if (id === "ai-chat-form") { event.preventDefault(); sendAiChat($("#ai-chat-input").value); }
+  else if (id === "ai-gen-form") { event.preventDefault(); generateAiTest(); }
+  else if (id === "ai-run-form") { event.preventDefault(); finishAiRun(); }
+});
+
+main.addEventListener("input", (event) => {
+  const target = event.target;
+  if (target.id === "ai-chat-input") ai.draft = target.value;
+  else if (target.id === "ai-subject") {
+    ai.gen.subject = target.value;
+    for (const chip of $$('#ai-gen-form [data-action="ai-subject"]')) chip.setAttribute("aria-pressed", String(chip.dataset.value === target.value.trim()));
+  }
+});
+
+main.addEventListener("change", (event) => {
+  const target = event.target;
+  if (target.id === "ai-provider") {
+    ai.provider = target.value;
+    renderAiStatus();
+    $("#ai-provider")?.focus();
+  } else if (target.closest("#ai-gen-form")) {
+    if (target.name === "track") {
+      ai.gen.track = target.value;
+      renderAiTest();
+      $(`#ai-gen-form input[name="track"][value="${target.value}"]`)?.focus();
+    } else if (["count", "difficulty", "lang"].includes(target.name)) ai.gen[target.name] = target.value;
+  } else if (target.closest("#ai-run-form") && ai.run && !ai.run.result) {
+    ai.run.answers[target.name] = Number(target.value);
+    updateAiRunProgress();
+  }
+});
 
 /* ---------- проверка ---------- */
 function addFact(list, term, value) {
@@ -1076,7 +1842,7 @@ function render() {
   }
   for (const screen of $$(".screen", main)) screen.hidden = screen.id !== route;
   const renderScreen = { home: renderHome, catalog: renderCatalog, profile: renderProfile, check: renderCheck,
-    plan: renderPlan, compare: renderComparison, saved: renderSaved, advisor: renderAdvisor, courses: renderCourses, tests: renderTests };
+    plan: renderPlan, compare: renderComparison, saved: renderSaved, advisor: renderAdvisor, courses: renderCourses, tests: renderTests, ai: renderAi };
   renderScreen[route]?.();
   if (lastRoute && lastRoute !== route) {
     window.scrollTo(0, 0);

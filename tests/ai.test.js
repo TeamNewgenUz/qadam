@@ -177,8 +177,8 @@ test("slug: faqat [a-z0-9-] (kirill transliteratsiya), apostrof, bo'shliqlar; te
 test("generatePayload: fan majburiy, count 3–10, qiyinlik va til", () => {
   assert.deepEqual(AI.generatePayload({ track: "lyceum", subject: " " }), { error: "subject" });
   assert.deepEqual(AI.generatePayload({ track: "x", subject: "Физика" }), { error: "track" });
-  assert.deepEqual(AI.generatePayload({ track: "university", subject: "Физика", count: "15", difficulty: "hard", lang: "uz", provider: "grok" }),
-    { track: "university", subject: "Физика", count: 10, difficulty: "hard", lang: "uz", provider: "grok" });
+  assert.deepEqual(AI.generatePayload({ track: "university", subject: "Физика", count: "15", difficulty: "hard", lang: "uz", provider: "groq" }),
+    { track: "university", subject: "Физика", count: 10, difficulty: "hard", lang: "uz", provider: "groq" });
   assert.equal(AI.generatePayload({ track: "lyceum", subject: "Физика", count: 1 }).count, 3);
   assert.equal(AI.generatePayload({ track: "lyceum", subject: "Физика" }).count, 5);
   assert.equal(AI.generatePayload({ track: "lyceum", subject: "Физика", difficulty: "x" }).difficulty, undefined);
@@ -219,7 +219,7 @@ test("suggestions: kontekstga mos, takrorsiz, ≤ 5", () => {
 
 test("analyzePayload: oxirgi ≤ 50 natija, maqsad ixtiyoriy", () => {
   const history = Array.from({ length: 60 }, (_, i) => res("t", 50, i));
-  const p = AI.analyzePayload(history, { goal: { programId: "P1", cycle: "2027/2028" }, lang: "uz", provider: "grok" });
+  const p = AI.analyzePayload(history, { goal: { programId: "P1", cycle: "2027/2028" }, lang: "uz", provider: "groq" });
   assert.equal(p.results.length, 50);
   assert.equal(p.results[49].takenAt, day(59));
   assert.deepEqual(p.goal, { programId: "P1", cycle: "2027/2028" });
@@ -239,9 +239,9 @@ test("cleanAnalysis: faqat satrlar, ro'yxatlar ≤ 6", () => {
 /* ---------- status va xatolar ---------- */
 
 test("cleanStatus: sozlanmagan provayder default bo'lolmaydi; enabled faqat sozlangan bo'lsa", () => {
-  const s = AI.cleanStatus({ enabled: true, defaultProvider: "grok", providers: [
+  const s = AI.cleanStatus({ enabled: true, defaultProvider: "groq", providers: [
     { id: "openai", label: "OpenAI", model: "gpt-4.1-mini", configured: true },
-    { id: "grok", label: "Grok (xAI)", model: "grok-3-mini", configured: false }], limits: { perHour: 10, signedIn: false } });
+    { id: "groq", label: "Groq", model: "llama-3.3-70b-versatile", configured: false }], limits: { perHour: 10, signedIn: false } });
   assert.equal(s.enabled, true);
   assert.equal(s.defaultProvider, "openai");
   assert.equal(s.limits.perHour, 10);
@@ -286,7 +286,7 @@ function mockFetch(routes) {
 }
 const csrfRoute = (tokens = ["tok-1", "tok-2"]) => (_init, n) => response(200, { data: { token: tokens[Math.min(n, tokens.length) - 1] } });
 const STATUS = { enabled: true, defaultProvider: "openai",
-  providers: [{ id: "openai", label: "OpenAI", model: "gpt-4.1-mini", configured: true }, { id: "grok", label: "Grok (xAI)", model: "grok-3-mini", configured: false }],
+  providers: [{ id: "openai", label: "OpenAI", model: "gpt-4.1-mini", configured: true }, { id: "groq", label: "Groq", model: "llama-3.3-70b-versatile", configured: false }],
   limits: { perHour: 10, signedIn: false } };
 
 test("client.status: enabled / disabled / unsupported / offline / error — hech qachon rad etilmaydi", async () => {
