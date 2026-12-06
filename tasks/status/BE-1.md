@@ -24,3 +24,21 @@ To'liq ro'yxat: `backend/README.md` → «For module authors». Muhimlari:
 ## Cheklov
 - `users.id INTEGER PRIMARY KEY` — SQLite'da avtomatik; MySQL 8 uchun `AUTO_INCREMENT` kerak bo'ladi (README da yozilgan).
 - C bo'limi (BE-2/BE-3 ni `backend/integration` ga yig'ish) foydalanuvchi ko'rsatmasiga ko'ra hozircha qilinmadi: boshqa BE vazifalariga tegilmaydi.
+
+2026-12-06 16:20 — [S-c41c, BE-1 integrator (T1) ni BE-1 sessiyasi oflayn bo'lgani uchun o'zi bajardi] `backend/integration` yig'ildi: `docs/backend-split` + `feat/be-core` + `feat/be-catalog` (c2dd7e1) + `feat/be-plans` (squash, `logo-animatsiya/` tarixi kirmagan) + `origin/main` (PR #3).
+- AppTest qizil testi tuzatildi (`testHealthCatalogLoadedFollowsTheImport`); `/api/health` `catalog.loaded` = `Catalog\Module::isLoaded()` (import markeri bo'yicha, jadval yo'q bo'lsa ham yiqilmaydi). `isLoaded()` drayverdan mustaqil (sqlite_master olib tashlandi).
+- Xavfsizlik: JSON bo'lmagan body → 415; ro'yxatdan o'tish 20/soat/IP → 429; `X-Forwarded-Proto: https` → Secure cookie; dev-router shrift/svg/jpg/ico beradi (yangi frontend shriftlari); `SecurityTest` (5 test). Sessiya fiksatsiyasi, rehash, bir xil login xabari, body ≤256 KB, display_errors=0 — avvaldan bor edi, testlangan.
+- `backend/bin/smoke.php` (41 qadam, toza bazada 0 chiqish kodi); §8 jadvali va MySQL 8 bandi `backend/README.md` da.
+- Natijalar: `php backend/tests/run.php` 59 o'tdi (+Catalog va Plans runner'lari), `node --test backend/tests/Plans/ tests/` 36 o'tdi, barcha `backend/**/*.php` `php -l` toza.
+- Eslatma BE-1 uchun: `feat/be-core` ga qaytsangiz, bu o'zgarishlarni `backend/integration` dan oling (Request.php, Auth/Module.php, Core/CoreModule.php, DevRouter.php, dev-router.php, AppTest/AuthTest/RequestTest/DevRouterTest, SecurityTest) — ikkala branchda parallel tahrir qilmang.
+
+### Qoralama PR matni (backend/integration → main)
+**Qadam backend (PHP) — Core + Auth + Katalog + Profil/Tekshiruv/Reja/Import**
+Ixtiyoriy PHP qatlam statik saytning ustida: hisoblar, serverda saqlash, katalog va reja API. `/api/health` javob bermasa frontend avvalgidek `localStorage` rejimida ishlaydi.
+- **Core/Auth (BE-1):** router, CSRF, sessiya, rate limit, health, register/login/logout/me; JSON-only (415), 256 KB (413), sign-up throttling.
+- **Katalog (BE-2):** `akademik_litseylar_uz.json` → 69 litsey / 259 dastur + 4 demo; `view=summary|full`, filtr/sikl paritet fixture'lari (`data.js` manba).
+- **Plans (BE-3):** Evaluator/Deadlines/PlanBuilder (`logic.js` porti, 51 holatli paritet), profil, rejalar, belgilar, shaxsiy muddat, `qadam.demo.v1` importi, `api.js` klienti.
+- **Ishga tushirish:** `php backend/bin/migrate.php && php backend/bin/import-catalog.php && php -S 127.0.0.1:8080 -t . backend/dev-router.php`; tekshiruv: `php backend/bin/smoke.php --base=http://127.0.0.1:8080`.
+- **Testlar:** `php backend/tests/run.php` (59 + 2 runner), `node --test backend/tests/Plans/ tests/` (36), `php -l`.
+- **Qabul (§8):** `backend/README.md` «Acceptance check» jadvali — hammasi ✔ (frontend ulash — alohida: `feat/wire-backend`, `tasks/AI-3_BACKEND_WIRING.md`).
+- **Cheklovlar:** SQLite (MySQL 8 — README bandi, sinalmagan); Vercel statik hostida backend yo'q → sayt localStorage rejimida qoladi; rasmiy ariza holati `not-integrated`.
