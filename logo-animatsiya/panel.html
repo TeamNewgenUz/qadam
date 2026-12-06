@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Qadam — логотип</title>
+<style>html,body{margin:0;background:#0b1210;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./three/three.module.js","three/addons/":"./three/addons/"}}</script>
+</head><body>
+<script type="module" src="./src/main.js"></script>
+<script>
+// Панель правок vizavi.academy. Версия 1.15.
+// Обычный скрипт, не модуль: его можно подключить строкой <script src="..."> с любого сайта или вставить в страницу целиком.
+// Подключается к любой сцене, которая выставила window.vizaviScene:
+//   { title, fps, frames, width, height, canvas, three, scene, camera, renderFrame(n), setQuality(sub), aimCamera(n),
+//     sceneKnobs: [{name, type:'range', min, max, step, get, set}],        настройки всего ролика
+//     shots: [{name, from, to, knobs: [...]}] }                             сцены и их собственные настройки, имена «Сцена 1: …» (не обязательно)
+// Предметы сцены получают имя через object.userData.vz = 'Название'. Панель сама находит их и даёт им крутилки.
+// Виды настроек: 'range' (ползунок), 'color', 'text' (поле с текстом), 'select' (список, поле options: [...]),
+// 'font' (список шрифтов: options это шрифты сцены, system: './fonts/system.json' это список шрифтов с компьютера,
+//         который делает assets/sysfonts.py; для шрифта с компьютера панель вызывает set(имя, ArrayBuffer с файлом шрифта)).
+// Скорость: в настройках всего ролика есть «Скорость» и «Длительность». Кадр j итогового ролика это renderFrame(j * speed),
+// поэтому renderFrame и aimCamera должны принимать дробный номер кадра. Начальную скорость сцена может задать полем speed.
+// Звук: audio: [{ name: 'Музыка', src: './звук/музыка.wav' }, ...]. Дорожки идут с нулевой секунды на всю длину ролика.
+// Панель проигрывает их вместе с картинкой, даёт каждой громкость и сохраняет видео со звуком.
+// Свои настройки предмета: object.userData.vzKnobs = [...]. Они показываются первыми, когда человек кликнул по предмету.
+
+(async () => {
+const css = `
+  :root { --bg:#0e0d14; --panel:#16141f; --card:#1e1b2b; --line:#2c2840; --fg:#f1eef9; --mute:#9d98b5; --accent:#ffd84a; --accent-2:#ff9d3c; --accent-fg:#1d1500; --hot:#ff6b5a; }
+  html, body { margin:0; height:100%; width:auto; overflow:hidden; background:var(--bg); color:var(--fg); font:15px/1.45 "Manrope", -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing:antialiased; }
+  #vz * { box-sizing:border-box; }
+  #vz { display:grid; grid-template-columns:minmax(0,1fr) 372px; height:100vh; background:radial-gradient(1200px 700px at 30% 0%, #1b1730 0%, var(--bg) 60%); }
+  #vz-left { display:flex; flex-direction:column; min-width:0; padding:18px 20px 14px; gap:14px; }
+  #vz-stage { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; }
+  #vz-frame { position:relative; width:min(100%, calc((100vh - 124px) * 16 / 9)); aspect-ratio:16/9; border-radius:14px; overflow:hidden; box-shadow:0 24px 70px rgba(0,0,0,.55), 0 0 0 1px var(--line); }
+  #vz-frame canvas { position:absolute !important; inset:0; width:100% !important; height:100% !important; display:block; }
+  #vz-over, #vz-still { pointer-events:none; }
+  #vz-video { position:absolute; inset:0; width:100%; height:100%; display:block; background:#000; cursor:pointer; }
+  #vz-bar { display:flex; align-items:center; gap:14px; padding:10px 14px; background:var(--card); border:1px solid var(--line); border-radius:16px; }
+  #vz-play { width:46px; height:46px; border-radius:50%; border:0; background:linear-gradient(135deg, var(--accent), var(--accent-2)); color:var(--accent-fg); cursor:pointer; flex:none; display:grid; place-items:center; padding:0; transition:transform .12s; }
+  #vz-play:hover { transform:scale(1.06); }
+  #vz-play svg { width:18px; height:18px; display:block; }
+  #vz-track { position:relative; flex:1; min-width:0; height:46px; }
+  #vz-track.named { height:58px; }
+  #vz-seek { position:absolute; left:0; right:0; top:14px; }
+  #vz-segs { position:absolute; left:9px; right:9px; top:20px; height:6px; display:flex; gap:5px; pointer-events:none; }
+  #vz-segs div { height:6px; border-radius:6px; background:#3a3554; overflow:hidden; min-width:4px; }
+  #vz-segs div span { display:block; height:100%; width:0; background:var(--accent); }
+  #vz-names { position:absolute; left:9px; right:9px; top:36px; display:flex; gap:5px; pointer-events:none; }
+  #vz-names span { min-width:4px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font:600 11.5px/1.3 "Manrope", sans-serif; color:var(--mute); padding:0 2px; }
+  #vz-names span.on { color:var(--accent); }
+  #vz-pins { position:absolute; left:9px; right:9px; top:6px; height:8px; pointer-events:none; }
+  #vz-pins i { position:absolute; width:9px; height:9px; margin-left:-4.5px; border-radius:50%; background:var(--hot); box-shadow:0 0 0 2px var(--card); }
+  #vz-time { flex:none; width:118px; text-align:right; font-variant-numeric:tabular-nums; color:var(--mute); font-weight:600; white-space:nowrap; }
+  #vz-time b { color:var(--fg); font-weight:700; }
+
+  #vz input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:18px; background:none; margin:0; cursor:pointer; }
+  #vz input[type=range]::-webkit-slider-runnable-track { height:6px; border-radius:6px; background:linear-gradient(90deg, var(--accent) var(--p,0%), #3a3554 var(--p,0%)); }
+  #vz #vz-seek::-webkit-slider-runnable-track { background:none; }
+  #vz input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; margin-top:-6px; border-radius:50%; background:#fff; border:3px solid var(--accent); box-shadow:0 2px 8px rgba(0,0,0,.5); }
+
+  #vz-right { background:var(--panel); border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  #vz-head { padding:12px 22px; border-bottom:1px solid var(--line); }
+  #vz-ad { position:relative; display:block; text-decoration:none; padding:9px 40px 9px 14px; border-radius:13px; background:linear-gradient(135deg, rgba(255,216,74,.10), rgba(255,157,60,.05)); border:1px solid rgba(255,216,74,.22); transition:border-color .15s, background .15s; }
+  #vz-ad:hover { border-color:rgba(255,216,74,.6); background:linear-gradient(135deg, rgba(255,216,74,.16), rgba(255,157,60,.09)); }
+  #vz-brand { display:block; font:700 17px/1.15 "Unbounded", "Manrope", sans-serif; letter-spacing:-.01em; background:linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #vz-tag { display:block; margin-top:4px; color:var(--fg); opacity:.82; font:600 12.5px/1.2 "Manrope", sans-serif; }
+  #vz-go { position:absolute; right:12px; top:50%; width:18px; height:18px; margin-top:-9px; color:var(--accent); opacity:.7; transition:transform .15s, opacity .15s; }
+  #vz-ad:hover #vz-go { opacity:1; transform:translate(2px,-2px); }
+  #vz-intro { margin-bottom:-4px; }
+  #vz-tool { display:flex; align-items:center; gap:9px; }
+  #vz-tool b { font:700 16px/1.2 "Manrope", sans-serif; color:var(--fg); }
+  #vz-tool i { font:700 11px/1 "Manrope", sans-serif; font-style:normal; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); padding:5px 8px; border:1px solid var(--line); border-radius:999px; }
+  #vz-about { margin:7px 0 0; color:var(--mute); font-size:13px; font-weight:500; }
+  #vz-scroll { flex:1; overflow-y:auto; padding:16px 22px 20px; display:flex; flex-direction:column; gap:18px; scrollbar-width:thin; scrollbar-color:#3d3858 transparent; }
+  #vz-scroll::-webkit-scrollbar { width:10px; }
+  #vz-scroll::-webkit-scrollbar-thumb { background:#3d3858; border-radius:10px; border:3px solid var(--panel); }
+  #vz-scroll::-webkit-scrollbar-thumb:hover { background:#544e78; }
+  .vz-h { font:700 12px/1 "Manrope", sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--mute); margin:0 0 10px; }
+  .vz-seg { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; background:var(--bg); border:1px solid var(--line); border-radius:12px; }
+  .vz-seg button { border:0; border-radius:9px; padding:9px 8px; background:none; color:var(--mute); font:600 14px/1.2 "Manrope", sans-serif; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .vz-seg button[aria-pressed="true"] { background:var(--card); color:var(--fg); box-shadow:0 0 0 1px var(--line); }
+  .vz-seg button:disabled { opacity:.55; cursor:default; }
+  .vz-sub { font:700 13px/1.2 "Manrope", sans-serif; color:var(--accent); margin:2px 0 -4px; }
+  .vz-sub + .vz-knob { margin-top:0; }
+  #vz-drop { margin-top:8px; width:100%; }
+  #vz-drop[hidden] { display:none; }
+  .vz-card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:14px; }
+  .vz-knob .vz-lab { display:flex; justify-content:space-between; gap:8px; margin-bottom:6px; font-weight:600; font-size:14px; }
+  .vz-knob .vz-lab em { font-style:normal; color:var(--mute); font-variant-numeric:tabular-nums; }
+  .vz-knob.changed .vz-lab em { color:var(--accent); }
+  .vz-val { display:inline-flex; align-items:center; gap:8px; }
+  .vz-reset { width:24px; height:24px; padding:0; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--mute); cursor:pointer; display:grid; place-items:center; visibility:hidden; }
+  .vz-reset svg { width:14px; height:14px; display:block; }
+  .vz-reset:hover { color:var(--accent); border-color:var(--accent); }
+  .vz-knob.changed .vz-reset { visibility:visible; }
+  .vz-knob input[type=color] { width:100%; height:36px; border:1px solid var(--line); border-radius:10px; background:var(--bg); padding:3px; cursor:pointer; }
+  .vz-hint { color:var(--mute); font-size:13px; font-weight:500; }
+  .vz-where { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:999px; background:var(--bg); border:1px solid var(--line); font-size:13px; font-weight:600; color:var(--accent); align-self:flex-start; }
+  #vz-note { width:100%; min-height:78px; resize:vertical; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); padding:10px 12px; font:500 14px/1.45 "Manrope", sans-serif; }
+  #vz-note:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  .vz-knob textarea, .vz-knob select { width:100%; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); padding:9px 12px; font:500 14px/1.4 "Manrope", sans-serif; }
+  .vz-knob textarea { min-height:58px; resize:vertical; display:block; }
+  .vz-knob select { height:40px; cursor:pointer; }
+  .vz-dur { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; font-weight:600; font-size:14px; }
+  .vz-dur input { width:96px; height:36px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); padding:0 10px; font:600 14px/1 "Manrope", sans-serif; text-align:right; }
+  .vz-dur input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  .vz-knob textarea:focus, .vz-knob select:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  .vz-btn { border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:11px; padding:11px 12px; font:600 14px/1.2 "Manrope", sans-serif; cursor:pointer; transition:border-color .12s, transform .12s; }
+  .vz-btn:hover { border-color:#544e78; }
+  .vz-btn.main { background:linear-gradient(135deg, var(--accent), var(--accent-2)); color:var(--accent-fg); border:0; font-weight:700; }
+  .vz-btn.main:hover { transform:translateY(-1px); }
+  .vz-btn:disabled { opacity:.5; cursor:default; transform:none; }
+  .vz-btn.stop, .vz-btn.main.stop { background:var(--bg); color:var(--hot); border:1px solid var(--hot); }
+  .vz-note { border:1px solid var(--line); background:var(--bg); border-radius:11px; padding:10px 12px; cursor:pointer; font-size:14px; font-weight:500; }
+  .vz-note small { color:var(--accent); display:block; margin-bottom:3px; font-weight:700; font-size:12px; }
+  .vz-note button { float:right; background:none; border:0; color:var(--mute); cursor:pointer; font-size:18px; line-height:1; padding:0 0 0 8px; }
+  #vz-foot { padding:14px 22px 18px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:10px; }
+  #vz-q { display:flex; flex-direction:column; gap:6px; }
+  #vz-q .vz-seg { grid-template-columns:repeat(4, minmax(0,1fr)); }
+  #vz-q .vz-seg button { padding:7px 4px; font-size:12.5px; }
+  #vz-q-h { color:var(--mute); font-size:12px; font-weight:500; }
+  #vz-smooth small { display:block; margin-top:4px; color:var(--mute); font-size:12px; font-weight:500; }
+  #vz-smooth small[hidden] { display:none; }
+  #vz-status { color:var(--mute); font-size:13px; font-weight:500; }
+  #vz-status:empty { display:none; }
+`;
+const ICON_PLAY = '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M6 3.6v12.8a.8.8 0 0 0 1.2.7l10.6-6.4a.8.8 0 0 0 0-1.4L7.2 2.9A.8.8 0 0 0 6 3.6z"/></svg>';
+const ICON_RESET = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M4 4v3.5h3.5"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 20 20" fill="currentColor"><rect x="4" y="3" width="4.5" height="14" rx="1.2"/><rect x="11.5" y="3" width="4.5" height="14" rx="1.2"/></svg>';
+
+function wait() {
+  return new Promise((ok) => { const t = setInterval(() => { if (window.sceneReady && window.vizaviScene) { clearInterval(t); ok(window.vizaviScene); } }, 50); });
+}
+const el = (tag, attrs = {}, html = '') => { const n = document.createElement(tag); for (const k in attrs) n.setAttribute(k, attrs[k]); n.innerHTML = html; return n; };
+const fix = (v) => v.toFixed(1).replace('.', ',');
+const fmt = (v) => (Math.round(v * 100) / 100).toString().replace('.', ',');
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+const sc = await wait();
+if (window.vizaviEditorReady) return;
+const THREE = sc.three;
+document.head.appendChild(el('link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Unbounded:wght@700&display=swap' }));
+document.head.appendChild(el('style', {}, css));
+
+// ---------- разметка ----------
+const root = el('div', { id: 'vz' }, `
+  <div id="vz-left">
+    <div id="vz-stage"><div id="vz-frame"></div></div>
+    <div id="vz-bar">
+      <button id="vz-play" title="Пуск и пауза (пробел)">${ICON_PLAY}</button>
+      <div id="vz-track"><div id="vz-pins"></div><div id="vz-segs"></div><input id="vz-seek" type="range" min="0" max="${sc.frames - 1}" step="1" value="0"><div id="vz-names"></div></div>
+      <div id="vz-time"></div>
+    </div>
+  </div>
+  <div id="vz-right">
+    <div id="vz-head">
+      <a id="vz-ad" href="https://vizavi.academy/" target="_blank" rel="noopener" title="Открыть сайт vizavi.academy">
+        <span id="vz-brand">vizavi.academy</span>
+        <span id="vz-tag">Обучение по YouTube и нейросетям</span>
+        <svg id="vz-go" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 13 13 7"/><path d="M8 7h5v5"/></svg>
+      </a>
+    </div>
+    <div id="vz-scroll">
+      <div id="vz-intro">
+        <div id="vz-tool"><b>${esc(sc.tool || 'Vizavi Motion 3D')}</b><i>панель правок</i></div>
+        <p id="vz-about">Кликните по предмету в кадре, покрутите настройки или напишите правку словами.</p>
+      </div>
+      <div>
+        <p class="vz-h">Что меняем</p>
+        <div class="vz-seg"><button id="vz-t-scene" aria-pressed="true">Сцена</button><button id="vz-t-obj" aria-pressed="false" disabled>Предмет не выбран</button></div>
+        <button class="vz-btn" id="vz-drop" hidden>Снять выделение (Esc)</button>
+      </div>
+      <div><p class="vz-h">Настройки</p><div class="vz-card" id="vz-knobs"></div></div>
+      <div>
+        <p class="vz-h">Правка словами</p>
+        <div class="vz-card">
+          <span class="vz-where" id="vz-where"></span>
+          <textarea id="vz-note" placeholder="Напишите, что исправить. Например: король должен упасть в другую сторону."></textarea>
+          <button class="vz-btn" id="vz-add">Добавить правку</button>
+        </div>
+      </div>
+      <div>
+        <p class="vz-h" id="vz-list-h">Мои правки</p>
+        <div class="vz-card" id="vz-list"></div>
+      </div>
+    </div>
+    <div id="vz-foot">
+      <div id="vz-q"><p class="vz-h" style="margin:0">Плавность просмотра</p><div class="vz-seg" id="vz-q-seg"></div><div id="vz-q-h"></div></div>
+      <button class="vz-btn" id="vz-smooth" title="Собрать ролик в память и посмотреть его без рывков"><span id="vz-smooth-t">Плавный просмотр</span><small id="vz-smooth-h">Нажмите, если просмотр тормозит</small></button>
+      <button class="vz-btn main" id="vz-save">Сохранить видео</button>
+      <div id="vz-status"></div>
+    </div>
+  </div>`);
+document.body.appendChild(root);
+const $ = (id) => document.getElementById(id);
+const frameBox = $('vz-frame');
+frameBox.appendChild(sc.canvas);
+// у страницы сцены может быть своя разметка вокруг холста (рамка, подписи). Панель занимает весь экран, поэтому остальное прячем
+[...document.body.children].forEach((n) => { if (n !== root && !/^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(n.tagName)) n.style.setProperty('display', 'none', 'important'); });
+// снимок чистого кадра: лежит поверх холста сцены, пока панель в фоне проверяет, какие предметы видны
+const still = el('canvas', { id: 'vz-still', width: sc.width, height: sc.height }); still.style.display = 'none';
+frameBox.appendChild(still);
+const over = el('canvas', { id: 'vz-over', width: sc.width, height: sc.height });
+frameBox.appendChild(over);
+const octx = over.getContext('2d');
+
+// ---------- предметы сцены: всё, у чего есть имя ----------
+const groups = new Map();          // имя -> { name, parts: [Object3D], knobs: null }
+function scan() {
+  groups.forEach((g) => { g.parts = []; });
+  sc.scene.traverse((o) => { if (o.userData && o.userData.vz) { const g = groups.get(o.userData.vz) || { name: o.userData.vz, parts: [], knobs: null }; g.parts.push(o); groups.set(g.name, g); } });
+  groups.forEach((g) => { if (g.rehook) g.rehook(); });   // сцена перестроила предмет (например, надпись): возвращаем ему выбранные цвета
+}
+scan();
+function groupOf(obj) { let a = obj; while (a) { if (a.userData && a.userData.vz) return groups.get(a.userData.vz); a = a.parent; } return null; }
+
+// ---------- состояние ----------
+let frame = 0, playing = false, selected = null, hovered = null, mode = 'scene', busy = false, cleanTimer = 0;
+const notes = [];
+const allKnobs = [];   // {owner, knob, initial}
+// ---------- плавность: уровни качества под мощность компьютера ----------
+// Число подкадров: при проигрывании, при перемотке и на паузе. Сохранённое видео всегда в полном качестве.
+const TIERS = {
+  weak: { name: 'Слабый', play: 1, scrub: 1, pause: 6 },
+  medium: { name: 'Средний', play: 4, scrub: 2, pause: 16 },
+  strong: { name: 'Мощный', play: 24, scrub: 8, pause: 32 },
+};
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* хранилище недоступно */ } } };
+const PKEY = 'vzx:' + (sc.title || location.pathname) + ':' + sc.frames;
+let tierPick = store.get('vzx:tier') || 'auto', bench = store.get('vzx:bench:' + PKEY);
+if (!['auto', 'weak', 'medium', 'strong'].includes(tierPick)) tierPick = 'auto';
+const tierKey = () => (tierPick === 'auto' ? (bench && TIERS[bench.tier] ? bench.tier : 'medium') : tierPick);
+const tier = () => TIERS[tierKey()];
+
+const shots = sc.shots || [];
+
+// ---------- скорость ----------
+let speed = +sc.speed > 0 ? +sc.speed : 1, speedNum = null;
+const baseSec = sc.frames / sc.fps;                 // длительность на скорости 1
+const outSec = (f) => f / sc.fps / speed;           // время кадра сцены в итоговом ролике
+const speedKnob = { name: 'Скорость', type: 'range', min: 0.25, max: 4, step: 0.05, vzOwn: true,
+  get: () => speed, set: (v) => { speed = Math.min(10, Math.max(0.1, +v || 1)); if (speedNum && document.activeElement !== speedNum) speedNum.value = (baseSec / speed).toFixed(2).replace(/\.?0+$/, ''); },
+  say: (v) => `${(Math.round(v * 10000) / 10000).toString().replace('.', ',')} (длительность ${fmt(baseSec / v)} с)` };
+
+// ---------- звук ----------
+const RATE = 48000;
+const tracks = (Array.isArray(sc.audio) ? sc.audio : []).filter((a) => a && a.src).map((a) => {
+  const t = { name: a.name || 'Звук', src: a.src, base: a.gain == null ? 1 : +a.gain, vol: 1, buf: null, failed: false, gainNode: null };
+  t.knob = { name: t.name, type: 'range', min: 0, max: 2, step: 0.05, vzOwn: true, vzAudio: true, get: () => t.vol, set: (v) => { t.vol = v; if (t.gainNode) t.gainNode.gain.value = t.base * v; } };
+  return t;
+});
+let actx = null, sources = [], sounding = false;
+if (tracks.length) {
+  try { actx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE }); } catch (e) { actx = null; }
+  tracks.forEach(async (t) => {
+    try { if (!actx) throw new Error('нет звука в браузере'); const r = await fetch(t.src); if (!r.ok) throw new Error(r.status); t.buf = await actx.decodeAudioData(await r.arrayBuffer()); }
+    catch (e) { t.failed = true; }
+    if (mode === 'scene') renderKnobs();
+  });
+}
+function audioStop() { sources.forEach((x) => { try { x.stop(); } catch (e) { /* уже остановлен */ } }); sources = []; tracks.forEach((t) => { t.gainNode = null; }); sounding = false; }
+function audioStart(sec) {
+  audioStop();
+  if (!actx || !tracks.some((t) => t.buf)) return;
+  if (actx.state === 'suspended') actx.resume();
+  tracks.forEach((t) => {
+    if (!t.buf || sec >= t.buf.duration) return;
+    const src = actx.createBufferSource(), g = actx.createGain();
+    src.buffer = t.buf; src.playbackRate.value = speed; g.gain.value = t.base * t.vol; src.connect(g); g.connect(actx.destination); src.start(0, Math.max(0, sec));
+    t.gainNode = g; sources.push(src);
+  });
+  sounding = true;
+}
+// сводим дорожки с выбранной громкостью в одну: для сохранения видео
+async function mixAudio() {
+  const ready = tracks.filter((t) => t.buf);
+  if (!ready.length) return null;
+  const off = new OfflineAudioContext(2, Math.max(1, Math.round((baseSec / speed) * RATE)), RATE);
+  ready.forEach((t) => { const src = off.createBufferSource(), g = off.createGain(); src.buffer = t.buf; src.playbackRate.value = speed; g.gain.value = t.base * t.vol; src.connect(g); g.connect(off.destination); src.start(0); });
+  const out = await off.startRendering();
+  let peak = 0;
+  for (let c = 0; c < out.numberOfChannels; c++) { const d = out.getChannelData(c); for (let i = 0; i < d.length; i++) { const v = d[i] < 0 ? -d[i] : d[i]; if (v > peak) peak = v; } }
+  if (peak > 0.89) { const k = 0.89 / peak; for (let c = 0; c < out.numberOfChannels; c++) { const d = out.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= k; } }   // громче не станет, чем можно записать без хрипа
+  return out;
+}
+async function audioCodec() {
+  if (!('AudioEncoder' in window)) return null;
+  for (const [codec, mux] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) {
+    const cfg = { codec, sampleRate: RATE, numberOfChannels: 2, bitrate: 192000 };
+    try { if ((await AudioEncoder.isConfigSupported(cfg)).supported) return { cfg, mux }; } catch (e) { /* пробуем следующий */ }
+  }
+  return null;
+}
+const shotAt = (f) => shots.find((x) => f >= x.from && f <= x.to) || null;
+let lastShot = null;
+const segs = shots.length ? shots : [{ name: '', from: 0, to: sc.frames - 1 }];
+function renderShotMarks() {
+  $('vz-segs').innerHTML = segs.map((x) => `<div style="flex:${x.to - x.from + 1}"><span></span></div>`).join('');
+  if (shots.length > 1) { $('vz-track').classList.add('named'); $('vz-names').innerHTML = segs.map((x) => `<span style="flex:${x.to - x.from + 1}" title="${esc(x.name)}">${esc(x.name)}</span>`).join(''); }
+  paintSegs(); renderList();
+}
+function paintSegs() {
+  const bars = $('vz-segs').children, names = $('vz-names').children;
+  segs.forEach((x, i) => { if (!bars[i]) return; const k = Math.max(0, Math.min(1, (frame - x.from) / Math.max(1, x.to - x.from)));
+    bars[i].firstChild.style.width = (frame > x.to ? 100 : frame < x.from ? 0 : k * 100) + '%'; if (names[i]) names[i].classList.toggle('on', frame >= x.from && frame <= x.to); });
+}
+function paintRange(inp) { const p = ((inp.value - inp.min) / (inp.max - inp.min)) * 100; inp.style.setProperty('--p', p + '%'); }
+function draw(quality) {
+  stillOff();
+  sc.setQuality(quality);
+  sc.renderFrame(frame);
+  drawOverlay();
+  $('vz-seek').value = frame; paintRange($('vz-seek'));
+  const sh = shotAt(frame);
+  $('vz-time').innerHTML = `<b>${fix(outSec(frame))}</b> / ${fix(outSec(sc.frames - 1))} с`;
+  paintSegs();
+  if (sh !== lastShot) { lastShot = sh; if (mode === 'scene') renderKnobs(); }
+  $('vz-where').textContent = `${fmt(outSec(frame))} с · ${selected && mode === 'obj' ? selected.name : (shotAt(frame) ? shotAt(frame).name : 'вся сцена')}`;
+}
+function refresh() {            // быстрый кадр сразу, чистый кадр после паузы
+  if (busy) return;
+  draw(tier().scrub);
+  clearTimeout(cleanTimer);
+  if (!playing) cleanTimer = setTimeout(() => { if (!playing && !busy) { draw(tier().pause); findVisible(); } }, 320);
+}
+
+// Рамка предмета на экране. Считается по треугольникам самого предмета: то, что ушло за камеру, отсекается,
+// то, что вышло за край кадра, обрезается краем. У больших предметов (земля, вода, лес) рамка ложится на видимую часть.
+const BOX_EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
+const TRI_EDGES = [0, 1, 1, 2, 2, 0];
+const boxVP = new THREE.Matrix4(), boxM = new THREE.Matrix4(), boxI = new THREE.Matrix4(), boxP = new Float64Array(24);
+function screenBox(g) {
+  const all = new Set();
+  g.parts.forEach((p) => { p.updateMatrixWorld(true); p.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine) && o.geometry && o.geometry.attributes && o.geometry.attributes.position && shown(o)) all.add(o); }); });
+  let list = [...all].filter((o) => !airy(o.material));   // дым и искры не раздувают рамку
+  if (!list.length) list = [...all];
+  if (!list.length) return null;
+  sc.camera.updateMatrixWorld();
+  boxVP.multiplyMatrices(sc.camera.projectionMatrix, sc.camera.matrixWorldInverse);
+  const EPS = 1e-3, cap = Math.max(400, Math.floor(30000 / list.length));
+  let X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity, x0, y0, x1, y1, any;
+  const begin = () => { x0 = y0 = Infinity; x1 = y1 = -Infinity; any = false; };
+  const put = (x, y, w) => { const nx = x / w, ny = y / w; if (nx < x0) x0 = nx; if (nx > x1) x1 = nx; if (ny < y0) y0 = ny; if (ny > y1) y1 = ny; any = true; };
+  const setP = (i, x, y, z) => { const e = boxM.elements; boxP[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; boxP[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; boxP[i * 3 + 2] = e[3] * x + e[7] * y + e[11] * z + e[15]; };
+  // ребро: видимые концы и точка, где ребро уходит за камеру
+  const edges = (E) => { for (let k = 0; k < E.length; k += 2) { const a = E[k] * 3, b = E[k + 1] * 3, aw = boxP[a + 2], bw = boxP[b + 2];
+    if (aw > EPS) put(boxP[a], boxP[a + 1], aw); if (bw > EPS) put(boxP[b], boxP[b + 1], bw);
+    if ((aw > EPS) !== (bw > EPS)) { const t = (EPS - aw) / (bw - aw); put(boxP[a] + (boxP[b] - boxP[a]) * t, boxP[a + 1] + (boxP[b + 1] - boxP[a + 1]) * t, EPS); } } };
+  const end = () => { if (!any || x1 < -1 || x0 > 1 || y1 < -1 || y0 > 1) return;   // кусок целиком за кадром
+    X0 = Math.min(X0, Math.max(-1, x0)); X1 = Math.max(X1, Math.min(1, x1)); Y0 = Math.min(Y0, Math.max(-1, y0)); Y1 = Math.max(Y1, Math.min(1, y1)); };
+  for (const o of list) {
+    const geo = o.geometry, pos = geo.attributes.position;
+    if (o.isInstancedMesh && o.instanceMatrix) {   // много копий одной формы: берём коробку каждой копии
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      const bb = geo.boundingBox, n = o.count, step = Math.max(1, Math.ceil(n / cap));
+      for (let i = 0; i < n; i += step) {
+        boxI.fromArray(o.instanceMatrix.array, i * 16); boxM.multiplyMatrices(o.matrixWorld, boxI).premultiply(boxVP);
+        for (let c = 0; c < 8; c++) setP(c, c & 1 ? bb.max.x : bb.min.x, c & 2 ? bb.max.y : bb.min.y, c & 4 ? bb.max.z : bb.min.z);
+        begin(); edges(BOX_EDGES); end();
+      }
+      continue;
+    }
+    boxM.multiplyMatrices(boxVP, o.matrixWorld);
+    if (!o.isMesh) {   // точки и линии
+      const step = Math.max(1, Math.ceil(pos.count / cap));
+      for (let i = 0; i < pos.count; i += step) { setP(0, pos.getX(i), pos.getY(i), pos.getZ(i)); begin(); if (boxP[2] > EPS) put(boxP[0], boxP[1], boxP[2]); end(); }
+      continue;
+    }
+    const idx = geo.index, tris = Math.floor((idx ? idx.count : pos.count) / 3), step = Math.max(1, Math.ceil(tris / cap));
+    for (let t = 0; t < tris; t += step) {
+      for (let c = 0; c < 3; c++) { const v = idx ? idx.getX(t * 3 + c) : t * 3 + c; setP(c, pos.getX(v), pos.getY(v), pos.getZ(v)); }
+      begin(); edges(TRI_EDGES); end();
+    }
+  }
+  if (X0 === Infinity) return null;   // предмета сейчас нет в кадре
+  const px0 = (X0 * 0.5 + 0.5) * over.width, px1 = (X1 * 0.5 + 0.5) * over.width, py0 = (-Y1 * 0.5 + 0.5) * over.height, py1 = (-Y0 * 0.5 + 0.5) * over.height;
+  return [Math.max(5, px0 - 12), Math.max(5, py0 - 12), Math.min(over.width - 5, px1 + 12), Math.min(over.height - 5, py1 + 12)];
+}
+function frameAround(g, color, dashed, labelBg, labelFg) {
+  const b = screenBox(g); if (!b) return;
+  const [x0, y0, x1, y1] = b;
+  octx.lineWidth = dashed ? 5 : 3; octx.strokeStyle = color; octx.setLineDash(dashed ? [18, 12] : []);
+  octx.beginPath(); octx.roundRect(x0, y0, x1 - x0, y1 - y0, 18); octx.stroke(); octx.setLineDash([]);
+  octx.font = '700 30px Manrope, -apple-system, sans-serif';
+  const w = octx.measureText(g.name).width + 28, ly = y0 > 60 ? y0 - 52 : Math.min(over.height - 50, y1 + 10);
+  octx.fillStyle = labelBg; octx.beginPath(); octx.roundRect(x0, ly, w, 44, 11); octx.fill();
+  octx.fillStyle = labelFg; octx.fillText(g.name, x0 + 14, ly + 32);
+}
+function drawOverlay() {
+  octx.clearRect(0, 0, over.width, over.height);
+  if (busy || playing) return;
+  sc.aimCamera(frame);
+  if (hovered && hovered !== selected) frameAround(hovered, 'rgba(255,255,255,.9)', false, 'rgba(255,255,255,.92)', '#16141f');
+  if (selected && seenNow(selected) !== false) frameAround(selected, '#ffd84a', true, '#ffd84a', '#1d1500');   // рамки нет, пока предмета нет в кадре
+}
+
+// ---------- что на самом деле видно в кадре ----------
+// Предмет может быть в сцене, но ещё не показан: надпись, которая появится позже, герои другой сцены.
+// На паузе рисуем кадр в черновом качестве без каждого предмета по очереди. Где картинка изменилась, там предмет виден.
+const MW = 240, MH = Math.max(2, Math.round((240 * sc.height) / sc.width));
+const mcv = el('canvas', { width: MW, height: MH }), mctx = mcv.getContext('2d', { willReadFrequently: true });
+let masks = new Map(), maskFrame = -1, maskVer = -1, stateVer = 0, masksOk = false, maskMs = 0, maskJob = 0;
+const grabSmall = () => { mctx.drawImage(sc.canvas, 0, 0, MW, MH); return mctx.getImageData(0, 0, MW, MH).data; };
+// любая новая отрисовка кадра отменяет проверку и убирает снимок
+function stillOff() { maskJob++; if (!masksOk) maskFrame = -1; if (still.style.display !== 'none') still.style.display = 'none'; }   // недосчитанное посчитаем на следующей паузе
+// вызывается сразу после чистого кадра на паузе
+function findVisible() {
+  if (maskFrame === frame && maskVer === stateVer) return;
+  maskFrame = frame; maskVer = stateVer; masks = new Map(); masksOk = false;
+  const list = [...groups.values()];
+  if (!list.length) return;
+  try { still.getContext('2d').drawImage(sc.canvas, 0, 0, still.width, still.height); } catch (e) { return; }
+  still.style.display = 'block';
+  const job = ++maskJob, t0 = performance.now(), found = new Map();
+  let base = null, i = -1, any = false;
+  const step = () => {
+    if (job !== maskJob) return;   // кадр уже рисуется заново: эта проверка отменена
+    try {
+      if (i < 0) { sc.setQuality(1); sc.renderFrame(frame); base = grabSmall().slice(); }
+      else {
+        // прячем через слои, а не через visible: сцена может сама выставлять visible в каждом кадре
+        const g = list[i], saved = [];
+        g.parts.forEach((p) => p.traverse((o) => { saved.push(o, o.layers.mask); o.layers.mask = 0; }));
+        // возвращаем в обратном порядке: деталь может входить в предмет дважды (сама и внутри группы)
+        try { sc.renderFrame(frame); } finally { for (let k = saved.length - 2; k >= 0; k -= 2) saved[k].layers.mask = saved[k + 1]; }
+        const d = grabSmall(), m = new Uint8Array(MW * MH); let n = 0;
+        for (let q = 0, j = 0; j < m.length; q += 4, j++) if (Math.abs(d[q] - base[q]) + Math.abs(d[q + 1] - base[q + 1]) + Math.abs(d[q + 2] - base[q + 2]) > 12) { m[j] = 1; n++; }
+        found.set(g, n ? m : null); if (n) any = true;
+      }
+    } catch (e) { maskMs = -1; return; }
+    if (++i < list.length) { setTimeout(step, 0); return; }
+    masks = found; masksOk = any; maskMs = Math.round(performance.now() - t0);
+    drawOverlay();
+  };
+  setTimeout(step, 0);
+}
+// виден ли предмет в этой точке кадра (nx, ny от -1 до 1). null: панель этого пока не знает
+function seenAt(g, nx, ny) {
+  if (!masksOk || maskFrame !== frame || maskVer !== stateVer || !masks.has(g)) return null;
+  const m = masks.get(g); if (!m) return false;
+  const cx = Math.round((nx * 0.5 + 0.5) * (MW - 1)), cy = Math.round((-ny * 0.5 + 0.5) * (MH - 1));
+  for (let y = Math.max(0, cy - 2); y <= Math.min(MH - 1, cy + 2); y++) for (let x = Math.max(0, cx - 2); x <= Math.min(MW - 1, cx + 2); x++) if (m[y * MW + x]) return true;
+  return false;
+}
+const seenNow = (g) => (!masksOk || maskFrame !== frame || maskVer !== stateVer || !masks.has(g) ? null : !!masks.get(g));
+window.vizaviVisible = () => ({ ready: masksOk && maskFrame === frame && maskVer === stateVer, ms: maskMs, visible: [...groups.values()].filter((g) => masks.get(g)).map((g) => g.name), hidden: [...groups.values()].filter((g) => masks.has(g) && !masks.get(g)).map((g) => g.name) });
+
+// ---------- наведение и клик ----------
+const ray = new THREE.Raycaster();
+// предмет скрыт, если скрыт он сам или любая группа над ним
+function shown(o) { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; }
+// дым, брызги, искры и свечения: прозрачное и не пишет глубину. Клик идёт сквозь них к твёрдому предмету
+function airy(m) {
+  const one = (x) => !!x && x.transparent && (x.opacity < 0.999 || x.depthWrite === false || x.blending === THREE.AdditiveBlending);
+  return Array.isArray(m) ? m.every(one) : one(m);
+}
+function pick(e) {
+  const r = sc.canvas.getBoundingClientRect();
+  const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  sc.aimCamera(frame); sc.scene.updateMatrixWorld(true);
+  ray.setFromCamera(ndc, sc.camera);
+  for (const hit of ray.intersectObjects(sc.scene.children, true)) {
+    const o = hit.object;
+    if (!o.isMesh || !shown(o) || airy(o.material)) continue;
+    const g = groupOf(o);
+    if (g && seenAt(g, ndc.x, ndc.y) === false) continue;   // в этой точке предмета сейчас не видно: смотрим, что за ним
+    return g;
+  }
+  return null;
+}
+let moveQueued = false;
+sc.canvas.addEventListener('mousemove', (e) => {
+  if (busy || playing || moveQueued) return;
+  moveQueued = true;
+  requestAnimationFrame(() => { moveQueued = false; const g = pick(e); if (g !== hovered) { hovered = g; sc.canvas.style.cursor = g ? 'pointer' : 'default'; drawOverlay(); } });
+});
+sc.canvas.addEventListener('mouseleave', () => { hovered = null; drawOverlay(); });
+sc.canvas.addEventListener('click', (e) => {
+  if (busy) return;
+  const g = pick(e);
+  if (!g) { if (selected) drop(); else $('vz-status').textContent = 'У этого места в кадре нет своих настроек. Правку к нему можно написать словами.'; return; }
+  $('vz-status').textContent = '';
+  selected = g; setMode('obj'); refresh();
+});
+
+// ---------- крутилки ----------
+// Средний цвет материала: цвет, умноженный на среднее его картинки. Нужен, чтобы показать настоящий цвет предмета.
+function averageColor(m, o) {
+  const c = m.color.clone();
+  try {   // цвет может быть записан прямо в вершинах (горы, лес): тогда берём их среднее
+    const vc = m.vertexColors && o && o.geometry && o.geometry.attributes.color;
+    if (vc && vc.count) { let r = 0, g = 0, b = 0, n = 0; const st = Math.max(1, Math.floor(vc.count / 600)); for (let i = 0; i < vc.count; i += st) { r += vc.getX(i); g += vc.getY(i); b += vc.getZ(i); n++; } if (n) c.multiply(new THREE.Color(r / n, g / n, b / n)); }
+  } catch (e) { /* остаётся цвет материала */ }
+  try {
+    const img = m.map && m.map.image;
+    if (img) {
+      let r = 0, g = 0, bl = 0, n = 0;
+      if (img.data && img.width) { const d = img.data, st = Math.max(4, Math.floor(d.length / 4 / 400) * 4); for (let i = 0; i + 2 < d.length; i += st) { r += d[i]; g += d[i + 1]; bl += d[i + 2]; n++; } }
+      else { const cv = document.createElement('canvas'); cv.width = cv.height = 16; const x = cv.getContext('2d'); x.drawImage(img, 0, 0, 16, 16); const d = x.getImageData(0, 0, 16, 16).data; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; bl += d[i + 2]; n++; } }
+      if (n) c.multiply(new THREE.Color().setRGB(r / n / 255, g / n / 255, bl / n / 255, THREE.SRGBColorSpace));
+    }
+  } catch (e) { /* картинку прочитать не удалось: остаётся цвет материала */ }
+  return c;
+}
+const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+// Перекраска в шейдере: новый цвет ставится вместо старого, а рисунок поверхности (прожилки, потёртости) сохраняется.
+const hooked = new WeakMap();   // материал -> его переменные перекраски
+const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
+// обычный материал с цветом: красится в середине шейдера, рисунок поверхности сохраняется
+const paintable = (m) => !!m && !!m.color && m.color.isColor && !m.isShaderMaterial && !m.isShadowMaterial;
+// материал с собственным шейдером (небо, звёзды): цвет поправляется на выходе
+const shady = (m) => !!m && m.isShaderMaterial && !m.isRawShaderMaterial && typeof m.fragmentShader === 'string' && /void\s+main\s*\(\s*(void)?\s*\)/.test(m.fragmentShader) && m.fragmentShader.includes('gl_FragColor');
+const usable = (m) => paintable(m) || shady(m);
+const VZ_UNI = 'uniform float vzOn; uniform vec3 vzColor; uniform float vzLum; uniform float vzBright; uniform float vzHue; uniform float vzSat; uniform float vzMatte;\n';
+const vzTone = (v) => `{ vec3 vzK = vec3(0.57735); float vzC = cos(vzHue), vzS = sin(vzHue); vec3 vzR = ${v};\n    vzR = vzR * vzC + cross(vzK, vzR) * vzS + vzK * dot(vzK, vzR) * (1.0 - vzC);\n    float vzG = dot(vzR, vec3(0.2126, 0.7152, 0.0722)); ${v} = max(mix(vec3(vzG), vzR, vzSat), 0.0) * vzBright; }`;
+function hookMaterial(m, avg) {
+  if (hooked.has(m)) return hooked.get(m);
+  const u = { vzOn: { value: 0 }, vzColor: { value: new THREE.Color(1, 1, 1) }, vzLum: { value: Math.max(0.004, lum(avg)) }, vzBright: { value: 1 }, vzHue: { value: 0 }, vzSat: { value: 1 }, vzMatte: { value: 1 } };
+  // у материала может быть свой шейдер сцены (отражение, появление, ветер): он остаётся и выполняется первым
+  const prev = own(m, 'onBeforeCompile'), prevKey = own(m, 'customProgramCacheKey'), wrap = shady(m);
+  m.onBeforeCompile = (shader, r) => {
+    if (prev) prev.call(m, shader, r);
+    Object.assign(shader.uniforms, u);
+    let f = shader.fragmentShader;
+    if (wrap) {   // свой шейдер: оборачиваем его и правим готовый цвет
+      f = VZ_UNI + f.replace(/void\s+main\s*\(\s*(void)?\s*\)/, 'void vzMain()') + '\nvoid main() { vzMain(); ' + vzTone('gl_FragColor.rgb') + ' }\n';
+    } else {
+      const paint = '\n  if (vzOn > 0.5) { float vzL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = vzColor * clamp(vzL / vzLum, 0.4, 1.8); }\n  ' + vzTone('diffuseColor.rgb');
+      const at = f.includes('#include <color_fragment>') ? '#include <color_fragment>' : '#include <map_fragment>';   // после цвета вершин, если он есть
+      f = VZ_UNI + f.replace(at, at + paint).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * vzMatte, 0.0, 1.0);');
+    }
+    shader.fragmentShader = f;
+  };
+  // ключ программы включает шейдер сцены: иначе два разных материала получили бы одну программу
+  m.customProgramCacheKey = () => 'vz-recolor|' + (prevKey ? prevKey.call(m) : '') + '|' + (prev ? prev.toString() : '');
+  m.needsUpdate = true;
+  hooked.set(m, u);
+  return u;
+}
+// кто пользуется каждым материалом: «предмет|часть». Если материал только у одной части, его можно красить на месте
+function matOwners() {
+  const map = new Map();
+  sc.scene.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const g = groupOf(o), who = g ? g.name + '|' + (partName(o) || '') : '';
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (!m) return; const src = m.userData && m.userData.vzSrc ? m.userData.vzSrc : m; if (!map.has(src)) map.set(src, new Set()); map.get(src).add(who); });
+  });
+  return map;
+}
+// копия общего материала повторяет всё, что сцена меняет в оригинале по ходу ролика
+const SYNC_NUM = ['opacity', 'emissiveIntensity', 'envMapIntensity', 'metalness', 'roughness', 'clearcoat', 'clearcoatRoughness', 'transmission', 'thickness', 'sheen', 'alphaTest', 'visible', 'transparent', 'depthWrite'];
+const SYNC_REF = ['map', 'emissiveMap', 'envMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'alphaMap'];
+function follow3(c, m) {
+  for (const k of SYNC_NUM) if (k in m && c[k] !== m[k]) c[k] = m[k];
+  for (const k of SYNC_REF) if (k in m && c[k] !== m[k]) { c[k] = m[k]; c.needsUpdate = true; }
+  if (m.emissive && c.emissive && !c.emissive.equals(m.emissive)) c.emissive.copy(m.emissive);
+  if (m.color && c.color && !c.color.equals(m.color)) c.color.copy(m.color);
+}
+function partName(o) { let a = o; while (a) { if (a.userData && a.userData.vzPart) return a.userData.vzPart; if (a.userData && a.userData.vz) return null; a = a.parent; } return null; }
+function objectKnobs(g) {
+  if (g.knobs) return g.knobs;
+  const mine = [];   // свои настройки предмета, которые дала сцена
+  g.parts.forEach((p) => { if (Array.isArray(p.userData.vzKnobs)) p.userData.vzKnobs.forEach((k) => { if (!mine.includes(k)) mine.push(k); }); });
+  const keyOf = (name, avg) => name || 'c' + [avg.r, avg.g, avg.b].map((v) => Math.round(Math.sqrt(v) * 6)).join('-');   // без имени: одинаковые по цвету детали считаются одной частью
+  const mats = [], seen = new Set(), owners = matOwners(), copies = new Map();
+  // материал для детали: свой, если он только у этой части, иначе одна общая копия на часть
+  const take = (o, m, name) => {
+    const users = owners.get(m);
+    if (!users || users.size <= 1 || m.isShaderMaterial) return m;   // копия своего шейдера потеряла бы связь со временем сцены
+    const key = m.uuid + '|' + (name || '');
+    if (!copies.has(key)) {
+      const c = m.clone(); c.userData.vzSrc = null;
+      Object.defineProperty(c.userData, 'vzSrc', { value: m, enumerable: false });
+      if (own(m, 'onBeforeCompile')) c.onBeforeCompile = m.onBeforeCompile;
+      if (own(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey;
+      copies.set(key, c);
+    }
+    const c = copies.get(key), before = o.onBeforeRender;
+    o.onBeforeRender = function (...args) { follow3(c, m); if (before) before.apply(this, args); };
+    return c;
+  };
+  const wire = (o, fresh) => {
+    if (!(o.isMesh || o.isPoints || o.isLine) || o.userData.vzMat) return;
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    if (!list.some(usable)) return;
+    const name = partName(o);
+    const next = list.map((m) => {
+      if (!usable(m)) return m;
+      if (hooked.has(m) && !fresh) return m;                          // уже настроенный материал этой части
+      if (!fresh && !copies.has(m.uuid + '|' + (name || ''))) return m; // после перестройки появился материал, которого раньше не было
+      const use = take(o, m, name);
+      if (fresh && !seen.has(use)) {
+        seen.add(use);
+        const paint = paintable(use), avg = paint ? averageColor(use, o) : new THREE.Color(0.5, 0.5, 0.5);
+        mats.push({ m: use, paint, avg, hex: '#' + avg.clone().getHexString(THREE.SRGBColorSpace), key: keyOf(name, avg), name, u: hookMaterial(use, avg) });
+      }
+      return use;
+    });
+    o.material = Array.isArray(o.material) ? next : next[0]; o.userData.vzMat = true;
+  };
+  g.parts.forEach((p) => p.traverse((o) => wire(o, true)));
+  if (!mats.length) { g.knobs = mine; return g.knobs; }
+  const groupsOf = new Map();
+  mats.filter((x) => x.paint).forEach((x) => { if (!groupsOf.has(x.key)) groupsOf.set(x.key, { name: x.name, start: x.hex, color: x.hex, items: [] }); groupsOf.get(x.key).items.push(x); });
+  const parts = [...groupsOf.values()];
+  // сцена перестроила предмет (новый текст надписи): новые детали получают уже настроенные материалы своих частей
+  g.rehook = () => g.parts.forEach((p) => p.traverse((o) => wire(o, false)));
+  const st = { bright: 1, matte: 1, hue: 0, sat: 1 };
+  const many = parts.length > 4;                       // много разных цветов (полка с книгами, толпа, город): одним цветом такое не красят
+  const tone = many || !parts.length || mats.some((x) => !x.paint);   // у своих шейдеров (небо, звёзды) цвет только сдвигается
+  const apply = () => {
+    parts.forEach((part) => {
+      const on = part.color.toLowerCase() !== part.start.toLowerCase(), c = new THREE.Color(part.color);
+      part.items.forEach((x) => { x.u.vzOn.value = on ? 1 : 0; x.u.vzColor.value.copy(c); });
+    });
+    mats.forEach((x) => { x.u.vzBright.value = st.bright; x.u.vzHue.value = st.hue * Math.PI / 180; x.u.vzSat.value = st.sat; x.u.vzMatte.value = st.matte; });
+  };
+  g.knobs = many ? [] : parts.map((part, i) => ({
+    name: parts.length === 1 ? 'Цвет' : (part.name ? `Цвет: ${part.name}` : `Цвет ${i + 1}`), type: 'color',
+    get: () => part.color, set: (v) => { part.color = v; apply(); },
+  }));
+  if (tone) g.knobs.push(
+    { name: 'Сдвиг цвета', type: 'range', min: -180, max: 180, step: 5, get: () => st.hue, set: (v) => { st.hue = v; apply(); } },
+    { name: 'Насыщенность', type: 'range', min: 0, max: 2, step: 0.05, get: () => st.sat, set: (v) => { st.sat = v; apply(); } });
+  g.knobs.push({ name: 'Яркость', type: 'range', min: 0.2, max: 3, step: 0.05, get: () => st.bright, set: (v) => { st.bright = v; apply(); } });
+  if (mats.some((x) => x.m.isMeshStandardMaterial)) g.knobs.push({ name: 'Матовость', type: 'range', min: 0.2, max: 1.8, step: 0.05, get: () => st.matte, set: (v) => { st.matte = v; apply(); } });
+  g.knobs.forEach((k) => { k.vzOwn = true; });
+  g.knobs = [...mine, ...g.knobs];
+  return g.knobs;
+}
+// ---------- шрифты с компьютера ----------
+const sysLists = new Map();   // адрес списка -> Promise<{ base, items }>
+function sysFonts(url) {
+  if (!sysLists.has(url)) sysLists.set(url, fetch(url).then((r) => (r.ok ? r.json() : [])).then((items) => ({ base: new URL('.', new URL(url, location.href)).href, items: Array.isArray(items) ? items.filter((x) => x && x.name && x.file) : [] })).catch(() => ({ base: '', items: [] })));
+  return sysLists.get(url);
+}
+// в одном файле .ttc лежит несколько шрифтов: достаём нужный и собираем из него обычный файл шрифта
+function fontFace(buf, index) {
+  const dv = new DataView(buf);
+  if (dv.byteLength < 16 || dv.getUint32(0) !== 0x74746366) return buf;
+  const count = dv.getUint32(8), off = dv.getUint32(12 + 4 * Math.min(index || 0, count - 1)), n = dv.getUint16(off + 4), recs = [];
+  let size = 12 + 16 * n;
+  for (let i = 0; i < n; i++) { const r = off + 12 + 16 * i; recs.push({ tag: dv.getUint32(r), sum: dv.getUint32(r + 4), from: dv.getUint32(r + 8), len: dv.getUint32(r + 12) }); }
+  recs.forEach((r) => { r.to = size; size += (r.len + 3) & ~3; });
+  const out = new Uint8Array(size), src = new Uint8Array(buf), ov = new DataView(out.buffer);
+  out.set(src.subarray(off, off + 12), 0);
+  recs.forEach((r, i) => { const q = 12 + 16 * i; ov.setUint32(q, r.tag); ov.setUint32(q + 4, r.sum); ov.setUint32(q + 8, r.to); ov.setUint32(q + 12, r.len); out.set(src.subarray(r.from, r.from + r.len), r.to); });
+  return out.buffer;
+}
+function knobRow(owner, k) {
+  const rec = allKnobs.find((x) => x.knob === k) || (() => { const r = { owner, knob: k, initial: k.get() }; allKnobs.push(r); return r; })();
+  const row = el('div', { class: 'vz-knob' });
+  const lab = el('div', { class: 'vz-lab' }, `<span>${k.name}</span><span class="vz-val"><em></em><button class="vz-reset" title="Вернуть как было">${ICON_RESET}</button></span>`);
+  const isFont = k.type === 'font', isText = k.type === 'text', isList = k.type === 'select' || isFont, isColor = k.type === 'color', isRange = !isText && !isList && !isColor;
+  let inp;
+  if (isText) { inp = el('textarea', { rows: 2, spellcheck: 'false' }); inp.value = k.get(); }
+  else if (isList) { inp = el('select', {}, (k.options || []).map((o) => `<option>${esc(o)}</option>`).join('')); inp.value = k.get(); }
+  else if (isColor) inp = el('input', { type: 'color', value: k.get() });
+  else inp = el('input', { type: 'range', min: k.min, max: k.max, step: k.step, value: k.get() });
+  const show = () => { lab.querySelector('em').textContent = isColor ? k.get() : isRange ? fmt(k.get()) : ''; row.classList.toggle('changed', String(k.get()) !== String(rec.initial)); if (isRange) paintRange(inp); };
+  // настройка сцены может перестроить предмет (новый текст, шрифт, размер надписи), поэтому панель заново находит его детали
+  const after = () => { if (k.vzAudio) { cacheBlob = null; show(); renderListSoon(); return; } if (!k.vzOwn) scan(); show(); invalidate(); refresh(); renderListSoon(); };
+  const put = (v, data) => { const r = k.set(v, data); after(); if (r && typeof r.then === 'function') return r.then(after, (e) => { after(); throw e; }); return Promise.resolve(); };
+  let sys = null;   // шрифты с компьютера для этого списка
+  const pick = async () => {
+    const v = inp.value, f = sys && sys.items.find((x) => x.name === v);
+    if (!f || (k.options || []).includes(v)) { put(v).catch(() => { inp.value = k.get(); }); return; }
+    const status = $('vz-status');
+    try {
+      status.textContent = 'Загружаю шрифт «' + v + '»…';
+      const r = await fetch(sys.base + f.file); if (!r.ok) throw new Error(r.status);
+      await put(v, fontFace(await r.arrayBuffer(), f.index));
+      status.textContent = '';
+    } catch (e) { inp.value = k.get(); show(); status.textContent = 'Шрифт «' + v + '» не удалось прочитать. Выберите другой.'; }
+  };
+  inp.addEventListener(isList ? 'change' : 'input', () => (isFont ? pick() : put(isRange ? +inp.value : inp.value)));
+  if (isFont && k.system) sysFonts(k.system).then((res) => {
+    if (!res.items.length) return;
+    sys = res;
+    const mineSet = new Set(k.options || []), grp = el('optgroup', { label: 'С компьютера · ' + res.items.length });
+    grp.innerHTML = res.items.filter((x) => !mineSet.has(x.name)).map((x) => `<option>${esc(x.name)}</option>`).join('');
+    if (mineSet.size) { const first = el('optgroup', { label: 'Шрифты ролика' }); [...inp.children].forEach((o) => first.appendChild(o)); inp.appendChild(first); }
+    inp.appendChild(grp); inp.value = k.get();
+  });
+  const back = () => { inp.value = rec.initial; put(rec.initial).catch(() => {}); };
+  if (isRange || isColor) inp.addEventListener('dblclick', back);
+  lab.querySelector('.vz-reset').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); back(); });
+  row.append(lab, inp); show();
+  return row;
+}
+function renderKnobs() {
+  const p = $('vz-knobs'); p.innerHTML = '';
+  if (mode === 'obj' && selected) objectKnobs(selected).forEach((k) => p.appendChild(knobRow(selected.name, k)));
+  else {
+    const sh = shotAt(frame);
+    if (sh && sh.knobs && sh.knobs.length) { p.appendChild(el('div', { class: 'vz-sub' }, esc(sh.name))); sh.knobs.forEach((k) => p.appendChild(knobRow(sh.name, k))); p.appendChild(el('div', { class: 'vz-sub' }, 'Весь ролик')); }
+    sc.sceneKnobs.forEach((k) => p.appendChild(knobRow('Весь ролик', k)));
+    {
+      p.appendChild(el('div', { class: 'vz-sub' }, 'Скорость и длительность'));
+      const row = knobRow('Весь ролик', speedKnob);
+      const line = el('label', { class: 'vz-dur' }, '<span>Длительность, с</span>');
+      speedNum = el('input', { type: 'number', min: (baseSec / 4).toFixed(2), max: (baseSec / 0.25).toFixed(2), step: '0.1' });
+      speedNum.value = (baseSec / speed).toFixed(2).replace(/\.?0+$/, '');
+      // точная длительность: скорость считается из неё, ползунок встаёт рядом
+      speedNum.addEventListener('change', () => {
+        const want = +String(speedNum.value).replace(',', '.'); if (!(want > 0)) { speedNum.value = (baseSec / speed).toFixed(2); return; }
+        const sl = row.querySelector('input[type=range]');
+        speedKnob.set(baseSec / want); sl.value = speed; paintRange(sl);
+        row.querySelector('em').textContent = fmt(speed); row.classList.toggle('changed', Math.abs(speed - 1) > 1e-6);
+        speedNum.value = (baseSec / speed).toFixed(2).replace(/\.?0+$/, '');
+        invalidate(); refresh(); renderListSoon();
+      });
+      line.appendChild(speedNum); row.appendChild(line); p.appendChild(row);
+    }
+    if (tracks.length) {
+      p.appendChild(el('div', { class: 'vz-sub' }, 'Громкость звука'));
+      tracks.forEach((t) => { const row = knobRow('Звук', t.knob); if (t.failed) { row.style.opacity = '.45'; row.title = 'Эту дорожку не удалось загрузить'; } p.appendChild(row); });
+    }
+  }
+  p.appendChild(el('div', { class: 'vz-hint' }, 'Картинка меняется сразу, лимиты нейросети не тратятся. Стрелка рядом с числом возвращает как было.'));
+}
+function setMode(m) {
+  mode = m === 'obj' && selected ? 'obj' : 'scene';
+  $('vz-t-scene').setAttribute('aria-pressed', mode === 'scene');
+  $('vz-drop').hidden = !selected;
+  const b = $('vz-t-obj'); b.disabled = !selected; b.textContent = selected ? selected.name : 'Предмет не выбран'; b.setAttribute('aria-pressed', mode === 'obj');
+  renderKnobs();
+}
+function drop() { selected = null; hovered = null; $('vz-status').textContent = ''; setMode('scene'); refresh(); }
+$('vz-drop').addEventListener('click', drop);
+$('vz-t-scene').addEventListener('click', () => { setMode('scene'); refresh(); });
+$('vz-t-obj').addEventListener('click', () => { setMode('obj'); refresh(); });
+
+// ---------- правки словами ----------
+$('vz-add').addEventListener('click', () => {
+  const ta = $('vz-note'), text = ta.value.trim(); if (!text) { ta.focus(); return; }
+  notes.push({ frame, target: mode === 'obj' && selected ? selected.name : null, text });
+  notes.sort((a, b) => a.frame - b.frame); ta.value = ''; renderList();
+});
+function changedKnobs() { return allKnobs.filter((r) => String(r.knob.get()) !== String(r.initial)); }
+const showVal = (r, v) => (r.knob.say ? r.knob.say(v) : r.knob.type === 'text' ? `«${String(v).replace(/\n/g, ' / ')}»` : r.knob.type === 'color' || r.knob.type === 'select' || r.knob.type === 'font' ? String(v) : fmt(v));
+function renderList() {
+  const p = $('vz-list'); p.innerHTML = '';
+  const ch = changedKnobs();
+  $('vz-list-h').textContent = `Мои правки · ${notes.length + ch.length}`;
+  if (!notes.length && !ch.length) p.appendChild(el('div', { class: 'vz-hint' }, 'Пока пусто. Сюда попадут изменённые настройки и правки словами.'));
+  ch.forEach((r) => p.appendChild(el('div', { class: 'vz-note', style: 'cursor:default' }, `<small>${esc(r.owner)} · настройка</small>${esc(r.knob.name)}: было ${esc(showVal(r, r.initial))}, стало ${esc(showVal(r, r.knob.get()))}`)));
+  notes.forEach((n, i) => {
+    const d = el('div', { class: 'vz-note' }, `<button title="Удалить">×</button><small>${fmt(outSec(n.frame))} с · ${esc(n.target || 'вся сцена')}</small>${esc(n.text)}`);
+    d.addEventListener('click', () => { frame = n.frame; refresh(); });
+    d.querySelector('button').addEventListener('click', (e) => { e.stopPropagation(); notes.splice(i, 1); renderList(); });
+    p.appendChild(d);
+  });
+  const copy = el('button', { class: 'vz-btn main' }, 'Скопировать правки для нейросети');
+  copy.addEventListener('click', async () => {
+    const text = buildEdits();
+    try { await navigator.clipboard.writeText(text); $('vz-status').textContent = 'Правки скопированы. Вставьте их в чат с нейросетью.'; }
+    catch { const t = el('textarea', { readonly: '', style: 'width:100%;min-height:150px' }); t.value = text; p.appendChild(t); t.select(); $('vz-status').textContent = 'Выделите текст и скопируйте его вручную.'; }
+  });
+  p.appendChild(copy);
+  $('vz-pins').innerHTML = notes.map((n) => `<i style="left:${(n.frame / (sc.frames - 1)) * 100}%"></i>`).join('');
+}
+let listTimer = 0;
+function renderListSoon() { clearTimeout(listTimer); listTimer = setTimeout(renderList, 250); }
+function buildEdits() {
+  const ch = changedKnobs();
+  const out = [`Правки к ролику «${sc.title || 'без названия'}» из панели правок vizavi.academy.`, ''];
+  if (ch.length) {
+    out.push('Я изменил настройки в панели. Запиши эти значения в сцену как новые исходные:');
+    ch.forEach((r) => out.push(`- ${r.owner}, «${r.knob.name}»: было ${showVal(r, r.initial)}, стало ${showVal(r, r.knob.get())}.`));
+    out.push('');
+  }
+  if (notes.length) {
+    out.push('Правки словами. Исправь каждую и больше ничего не меняй:' + (Math.abs(speed - 1) > 1e-6 ? ' (время и кадры указаны по исходному ролику, на скорости 1)' : ''));
+    notes.forEach((n, i) => out.push(`${i + 1}. ${fmt(n.frame / sc.fps)} с (кадр ${n.frame + 1}), ${n.target ? `предмет «${n.target}»` : 'вся сцена'}: ${n.text}`));
+    out.push('');
+  }
+  if (!ch.length && !notes.length) out.push('Правок пока нет.');
+  return out.join('\n').trim();
+}
+window.vizaviEdits = buildEdits;
+window.vizaviObjects = () => [...groups.keys()];
+
+// ---------- перемотка и пуск ----------
+$('vz-seek').addEventListener('input', (e) => { if (smooth && vid) { vid.pause(); $('vz-play').innerHTML = ICON_PLAY; vid.currentTime = outSec(+e.target.value); return; } playing = false; audioStop(); $('vz-play').innerHTML = ICON_PLAY; frame = +e.target.value; refresh(); });
+let t0 = 0, f0 = 0;
+function tick(now) {
+  if (!playing || busy) return;
+  frame = Math.floor(f0 + ((now - t0) / 1000) * sc.fps * speed);
+  if (frame >= sc.frames) { frame = sc.frames - 1; playing = false; audioStop(); $('vz-play').innerHTML = ICON_PLAY; refresh(); return; }
+  draw(tier().play);   // если компьютер не успевает, кадры пропускаются по времени
+  requestAnimationFrame(tick);
+}
+function togglePlay() {
+  if (busy) return;
+  if (smooth && vid) { if (vid.paused) { if (vid.ended) vid.currentTime = 0; vid.play(); $('vz-play').innerHTML = ICON_PAUSE; } else { vid.pause(); $('vz-play').innerHTML = ICON_PLAY; } return; }
+  playing = !playing; $('vz-play').innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+  if (playing) { hovered = null; if (frame >= sc.frames - 1) frame = 0; t0 = performance.now(); f0 = frame; audioStart(frame / sc.fps); requestAnimationFrame(tick); } else { audioStop(); refresh(); }
+}
+$('vz-play').addEventListener('click', togglePlay);
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'Escape' && selected) drop();
+  if (smooth) return;
+  if (e.code === 'ArrowRight') { frame = Math.min(sc.frames - 1, frame + 1); refresh(); }
+  if (e.code === 'ArrowLeft') { frame = Math.max(0, frame - 1); refresh(); }
+});
+
+// ---------- сохранение видео и плавный просмотр ----------
+let cacheBlob = null, cacheVideo = null, smooth = false, vid = null, stopRender = false, renderBtn = null;   // cacheVideo: закодированные кадры, cacheBlob: готовый файл с текущей громкостью
+let lastAudio = 'нет';
+// пока идёт отрисовка, нажатая кнопка превращается в «Отменить», вторая кнопка выключена
+function setButtons(off) {
+  const save = $('vz-save'), sm = $('vz-smooth'), mine = renderBtn === 'save' ? save : sm, other = mine === save ? sm : save;
+  save.disabled = false; sm.disabled = false; save.classList.remove('stop'); sm.classList.remove('stop');
+  save.textContent = 'Сохранить видео'; $('vz-smooth-t').textContent = smooth ? 'Вернуться к правкам' : 'Плавный просмотр'; $('vz-smooth-h').hidden = smooth;
+  if (!off) return;
+  other.disabled = true; mine.classList.add('stop');
+  if (mine === save) save.textContent = 'Отменить сохранение'; else { $('vz-smooth-t').textContent = 'Отменить рендер'; $('vz-smooth-h').hidden = true; }
+}
+async function loadMuxer() { return import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.mjs'); }
+async function encodeAll(label) {
+  const status = $('vz-status');
+  if (!('VideoEncoder' in window)) { status.textContent = 'Этот браузер не умеет собирать видео. Откройте страницу в Google Chrome.'; return null; }
+  // Качество файла: сначала пробуем высокий поток (60 Мбит/с для 1080p), если браузер не умеет, спускаемся ниже.
+  const px = (sc.width * sc.height) / (1920 * 1080);
+  let config = null;
+  for (const [codec, mbit] of [['avc1.640033', 60], ['avc1.64002A', 45], ['avc1.640028', 16]]) {
+    const c = { codec, width: sc.width, height: sc.height, bitrate: Math.round(mbit * 1e6 * px), bitrateMode: 'variable', framerate: sc.fps };
+    try { if ((await VideoEncoder.isConfigSupported(c)).supported) { config = c; break; } } catch (e) {}
+  }
+  if (!config) { status.textContent = 'Кодек видео недоступен в этом браузере.'; return null; }
+  window.vizaviSaveConfig = { codec: config.codec, bitrate: config.bitrate };
+  playing = false; audioStop(); busy = true; stopRender = false; stillOff(); setButtons(true); $('vz-play').innerHTML = ICON_PLAY;
+  octx.clearRect(0, 0, over.width, over.height);
+  const keep = frame; let chunks = [];
+  try {
+    await loadMuxer();
+    let err = null;
+    const enc = new VideoEncoder({ output: (c, m) => chunks.push([c, m]), error: (e) => { err = e; } });
+    enc.configure(config);
+    sc.setQuality(sc.saveQuality || 48);   // всегда полное качество
+    const total = Math.max(1, Math.round(sc.frames / speed));   // кадров в итоговом ролике
+    for (let n = 0; n < total; n++) {
+      sc.renderFrame(Math.min(sc.frames - 1, n * speed));       // на скорости 1 это ровно кадр n
+      const vf = new VideoFrame(sc.canvas, { timestamp: Math.round((n * 1e6) / sc.fps), duration: Math.round(1e6 / sc.fps) });
+      enc.encode(vf, { keyFrame: n % 30 === 0 }); vf.close();
+      status.textContent = `${label}: кадр ${n + 1} из ${total}`;
+      await new Promise((r) => setTimeout(r, 0));
+      while (enc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 5));
+      if (err) throw err;
+      if (stopRender) break;
+    }
+    if (stopRender) { try { enc.close(); } catch (e) { /* уже закрыт */ } chunks = null; status.textContent = 'Рендер отменён. Настройки остались как были.'; window.vizaviLastSave = { ok: false, cancelled: true }; }
+    else { await enc.flush(); enc.close(); }
+  } catch (e) {
+    chunks = null;
+    status.textContent = 'Не получилось собрать видео: ' + (e.message || e);
+    window.vizaviLastSave = { ok: false, error: String(e) };
+  }
+  busy = false; setButtons(false); frame = keep;
+  return chunks;
+}
+// собирает файл из готовых кадров и звука с текущей громкостью: это секунды, кадры заново не рисуются
+async function buildBlob(chunks) {
+  const { Muxer, ArrayBufferTarget } = await loadMuxer();
+  let mix = null, ac = null;
+  try { mix = await mixAudio(); if (mix) ac = await audioCodec(); } catch (e) { mix = null; }
+  const opt = { target: new ArrayBufferTarget(), video: { codec: 'avc', width: sc.width, height: sc.height }, fastStart: 'in-memory' };
+  if (mix && ac) opt.audio = { codec: ac.mux, numberOfChannels: 2, sampleRate: RATE };
+  const muxer = new Muxer(opt);
+  chunks.forEach(([c, m]) => muxer.addVideoChunk(c, m));
+  lastAudio = !tracks.length ? 'нет' : (mix && ac ? 'есть' : 'не записан');
+  if (mix && ac) {
+    let err = null;
+    const enc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => { err = e; } });
+    enc.configure(ac.cfg);
+    const L = mix.getChannelData(0), R = mix.numberOfChannels > 1 ? mix.getChannelData(1) : L, step = RATE;
+    for (let i = 0; i < mix.length; i += step) {
+      const n = Math.min(step, mix.length - i), data = new Float32Array(n * 2);
+      data.set(L.subarray(i, i + n), 0); data.set(R.subarray(i, i + n), n);
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round((i / RATE) * 1e6), data });
+      enc.encode(ad); ad.close();
+    }
+    await enc.flush(); enc.close();
+    if (err) throw err;
+  }
+  muxer.finalize();
+  return new Blob([muxer.target.buffer], { type: 'video/mp4' });
+}
+async function makeBlob(label) {
+  if (cacheBlob) return cacheBlob;
+  if (!cacheVideo) cacheVideo = await encodeAll(label);
+  if (!cacheVideo) return null;
+  try { cacheBlob = await buildBlob(cacheVideo); }
+  catch (e) { $('vz-status').textContent = 'Не получилось собрать видео: ' + (e.message || e); window.vizaviLastSave = { ok: false, error: String(e) }; return null; }
+  return cacheBlob;
+}
+async function saveVideo() {
+  if (busy) { if (renderBtn === 'save') stopRender = true; return; }
+  renderBtn = 'save';
+  const blob = await makeBlob('Рисую');
+  if (!blob) { if (!smooth) refresh(); return; }
+  el('a', { href: URL.createObjectURL(blob), download: (sc.title || 'видео') + '.mp4' }).click();
+  const about = lastAudio === 'есть' ? 'Звук записан с выбранной громкостью.' : lastAudio === 'не записан' ? 'Звук записать не удалось: откройте страницу в Google Chrome.' : 'Звука в нём нет.';
+  $('vz-status').textContent = `Готово. Видео в папке загрузок, ${fmt(blob.size / 1048576)} МБ. ${about}`;
+  window.vizaviLastSave = { ok: true, bytes: blob.size, audio: lastAudio };
+  if (!smooth) refresh();
+}
+function follow() {
+  if (!smooth || !vid) return;
+  frame = Math.min(sc.frames - 1, Math.round(vid.currentTime * sc.fps * speed));
+  $('vz-seek').value = frame; paintRange($('vz-seek'));
+  $('vz-time').innerHTML = `<b>${fix(outSec(frame))}</b> / ${fix(outSec(sc.frames - 1))} с`;
+  paintSegs(); requestAnimationFrame(follow);
+}
+async function smoothToggle() {
+  if (busy) { if (renderBtn === 'smooth') stopRender = true; return; }
+  if (smooth) { smoothOff(); return; }
+  renderBtn = 'smooth';
+  const blob = await makeBlob('Готовлю плавный просмотр');
+  if (!blob) { refresh(); return; }
+  smooth = true; hovered = null; octx.clearRect(0, 0, over.width, over.height);
+  vid = el('video', { id: 'vz-video', playsinline: '' }); vid.muted = true; vid.src = URL.createObjectURL(blob);
+  frameBox.appendChild(vid);
+  vid.addEventListener('click', smoothOff);
+  vid.addEventListener('ended', () => { audioStop(); $('vz-play').innerHTML = ICON_PLAY; });
+  // картинка идёт из собранного ролика без звука, а звук играет рядом: так громкость меняется сразу
+  vid.addEventListener('playing', () => audioStart(vid.currentTime * speed));
+  vid.addEventListener('pause', audioStop); vid.addEventListener('seeking', audioStop); vid.addEventListener('waiting', audioStop);
+  $('vz-smooth-t').textContent = 'Вернуться к правкам'; $('vz-smooth-h').hidden = true;
+  $('vz-status').textContent = 'Плавный просмотр. Ролик уже собран: кнопка «Сохранить видео» сохранит его сразу. Чтобы менять настройки, кликните по кадру или вернитесь к правкам.';
+  try { vid.currentTime = 0; await vid.play(); $('vz-play').innerHTML = ICON_PAUSE; } catch (e) { $('vz-play').innerHTML = ICON_PLAY; }
+  requestAnimationFrame(follow);
+}
+function smoothOff() {
+  if (!smooth) return;
+  smooth = false;
+  audioStop();
+  if (vid) { vid.pause(); URL.revokeObjectURL(vid.src); vid.remove(); vid = null; }
+  $('vz-smooth-t').textContent = 'Плавный просмотр'; $('vz-smooth-h').hidden = false; $('vz-status').textContent = ''; $('vz-play').innerHTML = ICON_PLAY;
+  refresh();
+}
+// любая смена настройки делает собранный ролик устаревшим
+function invalidate() { cacheBlob = null; cacheVideo = null; stateVer++; if (smooth) smoothOff(); }
+$('vz-save').addEventListener('click', saveVideo);
+$('vz-smooth').addEventListener('click', smoothToggle);
+window.vizaviSmooth = () => ({ on: smooth, cached: !!cacheBlob, frames: !!cacheVideo, time: vid ? vid.currentTime : null, paused: vid ? vid.paused : null });
+window.vizaviAudio = () => ({ sounding, tracks: tracks.map((t) => ({ name: t.name, loaded: !!t.buf, failed: t.failed, volume: t.vol })) });
+
+// ---- плавность: замер компьютера ----
+function syncGpu() { mctx.drawImage(sc.canvas, 0, 0, 1, 1); mctx.getImageData(0, 0, 1, 1); }
+function timeQ(q) { sc.setQuality(q); sc.renderFrame(frame); syncGpu(); const a = performance.now(); sc.renderFrame(frame); syncGpu(); return performance.now() - a; }
+let benchBusy = false;
+async function runBench() {
+  if (benchBusy) return; benchBusy = true;
+  await new Promise((r) => setTimeout(r, 500));
+  while (busy || playing || smooth) await new Promise((r) => setTimeout(r, 500));
+  const t1 = timeQ(1), t4 = timeQ(4);
+  const per = Math.max(0.3, (t4 - t1) / 3), baseMs = Math.max(0, t1 - per);
+  const fit = Math.floor(((1000 / sc.fps) * 0.85 - baseMs) / per);
+  bench = { tier: fit >= 24 ? 'strong' : fit >= 4 ? 'medium' : 'weak', ms1: Math.round(t1), ms4: Math.round(t4), fit };
+  store.set('vzx:bench:' + PKEY, bench); window.vizaviBench = bench; benchBusy = false;
+  renderQ(); refresh();
+}
+function renderQ() {
+  const box = $('vz-q-seg'); if (!box) return; box.innerHTML = '';
+  [['auto', 'Авто'], ['weak', 'Слабый'], ['medium', 'Средний'], ['strong', 'Мощный']].forEach(([k, label]) => {
+    const b = el('button', { 'aria-pressed': String(tierPick === k) }, label);
+    b.addEventListener('click', () => { tierPick = k; store.set('vzx:tier', k); renderQ(); if (!smooth) refresh(); if (k === 'auto' && !bench) runBench(); });
+    box.appendChild(b);
+  });
+  const t = tier(), pre = tierPick === 'auto' ? (bench ? `Выбран уровень «${TIERS[bench.tier].name}». ` : 'Измеряю компьютер… ') : '';
+  $('vz-q-h').textContent = pre + (t.play < 24 ? 'При просмотре размытие слабее, чем в готовом ролике. Сохранённое видео всегда в полном качестве.' : 'Просмотр в полном качестве. Если подтормаживает, выберите уровень ниже.');
+}
+window.vizaviTier = () => ({ pick: tierPick, key: tierKey(), bench });
+window.vizaviSetTier = (k) => { tierPick = k; renderQ(); if (!smooth) refresh(); };
+
+setMode('scene'); renderList(); renderShotMarks(); renderQ(); refresh();
+if (tierPick === 'auto' && !bench) runBench();
+window.vizaviEditorReady = true;
+})();
+
+</script>
+</body></html>

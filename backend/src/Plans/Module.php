@@ -16,18 +16,22 @@ use Qadam\Core\Response;
 final class Module implements CoreModule
 {
     private static ?Api $api = null;
+    private static ?\PDO $apiPdo = null;
 
     /** Testlar uchun almashtirish. */
     public static function useApi(?Api $api): void
     {
         self::$api = $api;
+        self::$apiPdo = null;
     }
 
+    /** Api Db::pdo() ga bog'langan: ulanish almashsa (testlar, qayta ulanish) eskirgan PDO ishlatilmaydi. */
     private static function api(): Api
     {
-        if (self::$api === null) {
-            $catalog = \Qadam\Catalog\Module::repository();      // BE-2: CatalogRepository
-            self::$api = new Api(Db::pdo(), $catalog);
+        $pdo = Db::pdo();
+        if (self::$api === null || (self::$apiPdo !== null && self::$apiPdo !== $pdo)) {
+            self::$api = new Api($pdo, \Qadam\Catalog\Module::repository());   // BE-2: CatalogRepository
+            self::$apiPdo = $pdo;
         }
         return self::$api;
     }

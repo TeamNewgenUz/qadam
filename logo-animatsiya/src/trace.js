@@ -10,7 +10,8 @@ function classify(d, W, H) {
     let c = gr > 85 ? 2 : (lum > 150 && gr > 30) ? 3 : (gr >= 36 && lum >= 85) ? 4 : 1;
     if (c === 1) { // pin konturi va asos konturi bir-biriga tegib turadi: ajratamiz
       const x = i % W, y = (i / W) | 0;
-      if (x < 575 && !(y < 478 || Math.abs(x - 437) < 0.62 * (530 - y))) c = 5;
+      if (x < 575 && y >= 478) c = 5;        // asos konturi: pastki qism (pin uchi bilan qo'shilib ketadi)
+      if (x < 575 && (y < 478 || Math.abs(x - 437) < 0.71 * (528 - y) + 5)) c = c === 5 ? 6 : 1; // 6 = ikkalasiga
     }
     cls[i] = c;
   }
@@ -18,7 +19,7 @@ function classify(d, W, H) {
 }
 function field(cls, al, c, W, H) {
   const f = new Float32Array(W * H);
-  for (let i = 0; i < W * H; i++) f[i] = cls[i] === c ? al[i] : 0;
+  for (let i = 0; i < W * H; i++) f[i] = c.includes(cls[i]) ? al[i] : 0;
   const t = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; t[i] = (f[i - (x > 0 ? 1 : 0)] + 2 * f[i] + f[i + (x < W - 1 ? 1 : 0)]) / 4; }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; f[i] = (t[i - (y > 0 ? W : 0)] + 2 * t[i] + t[i + (y < H - 1 ? W : 0)]) / 4; }
@@ -64,6 +65,20 @@ function simplify(p, eps) {
   dp(p, 0, far, eps, keep); const q = p.concat([p[0]]); const keep2 = new Uint8Array(q.length); dp(q, far, q.length - 1, eps, keep2);
   const out = []; for (let i = 0; i < p.length; i++) if (keep[i] || (i > far && keep2[i])) out.push(p[i]); return out;
 }
+function chaikin(p, iters) {
+  for (let it = 0; it < iters; it++) {
+    const n = p.length, out = [];
+    for (let i = 0; i < n; i++) {
+      const a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n];
+      const v1 = [b[0] - a[0], b[1] - a[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+      const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(...v1) * Math.hypot(...v2)) || 1);
+      if (cos < 0.6) out.push(b); // o'tkir burchak (harf burchagi) saqlanadi
+      else { out.push([b[0] + (a[0] - b[0]) * 0.25, b[1] + (a[1] - b[1]) * 0.25], [b[0] + (c[0] - b[0]) * 0.25, b[1] + (c[1] - b[1]) * 0.25]); }
+    }
+    p = out;
+  }
+  return p;
+}
 function inside(pt, poly) {
   let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, yi] = poly[i], [xj, yj] = poly[j];
@@ -71,7 +86,7 @@ function inside(pt, poly) {
   } return c;
 }
 function components(loops, minArea) {
-  loops = loops.map((p) => simplify(p, 0.45)).filter((p) => p.length > 3 && Math.abs(area(p)) > minArea);
+  loops = loops.map((p) => chaikin(simplify(p, 0.3), 2)).filter((p) => p.length > 3 && Math.abs(area(p)) > minArea);
   if (!loops.length) return [];
   const info = loops.map((p) => ({ p, a: area(p) }));
   const big = info.reduce((m, o) => Math.abs(o.a) > Math.abs(m.a) ? o : m, info[0]); const sg = Math.sign(big.a);
@@ -93,7 +108,7 @@ export async function loadLogo(url) {
   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
   const { cls, al } = classify(g.getImageData(0, 0, W, H).data, W, H);
   const out = { W, H };
-  const names = { ink: [1, 0.4, 14], pin: [2, 0.5, 30], base: [3, 0.5, 30], dots: [4, 0.5, 60], baseInk: [5, 0.4, 14] };
+  const names = { ink: [[1, 6], 0.4, 14], pin: [[2], 0.5, 30], base: [[3], 0.5, 30], dots: [[4], 0.5, 60], baseInk: [[5, 6], 0.4, 14] };
   for (const k in names) { const [cl, thr, minA] = names[k]; out[k] = components(march(field(cls, al, cl, W, H), W, H, thr), minA); }
   return out;
 }
