@@ -10,7 +10,7 @@ Holatlar: `bo'sh` · `jarayonda` · `bajarildi` · `bloklangan`
 | T2 | Katalog ma'lumoti va qoidalar: `akademik_litseylar_uz.json` → `data.js`, `logic.js` | AI-2 | bajarildi | data.js, logic.js · branch `feat/data` | `tasks/AI-2_DATA.md` |
 | T3 | Interfeys: katalog, profil, tekshiruv, reja ekranlari | AI-1 | bajarildi | index.html, style.css, assets/ · branch `feat/ui` | `tasks/AI-1_UI.md` |
 | T4 | `mvp/base` tayyorlash va kontraktni qotirish | AI-3 | bajarildi | mvp/base · barcha boshlang'ich fayllar | `tasks/AI-3_CODEX_INTEGRATION.md`; T2 va T3 shuni kutadi |
-| T5 | Integratsiya: `app.js`, saqlash, README, qabul tekshiruvi, qoralama PR → main | AI-3 (Claude Code) | jarayonda | app.js, README.md · branch `claude/ecstatic-einstein-psa7mx` (= integratsiya) | feat/ui + feat/data birlashtirildi, app.js ulandi, qabul tekshirildi; qoralama PR #3 → main ochildi; yakuniy merge — jamoa |
+| T5 | Integratsiya: katalog, profil, tekshiruv, reja va README | AI-3 | bajarildi | app.js, README.md · `main` | [PR #3](https://github.com/baxromovsalohiddin/qadam/pull/3) `main` ga qo‘shildi (`5ea414d`). 360/390 px va saqlash xatolari tekshirildi. Jamoaning ikki ishtirokchisi bilan jonli demo alohida qolgan. |
 
 ## Maqsad
 

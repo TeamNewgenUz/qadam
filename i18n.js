@@ -3,6 +3,7 @@
 
 window.QadamI18n = (() => {
   const uz = {
+    "Сохранённые данные повреждены. Открыт пустой профиль.": "Saqlangan maʼlumotlar buzilgan. Bo‘sh profil ochildi.",
     "Проверить требования": "Talablarni tekshirish",
     "Найдите вуз и программу": "Oliygoh va yo‘nalish toping",
     "Учреждение или город": "Muassasa yoki shahar",

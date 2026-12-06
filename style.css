@@ -1,15 +1,70 @@
 @font-face {
-  font-family: "Instrument Sans";
-  src: url("assets/stitch/instrument-sans.woff2") format("woff2");
-  font-weight: 500 700;
+  font-family: "Manrope";
+  src: url("assets/stitch/manrope-cyrillic-ext.woff2") format("woff2");
+  font-weight: 400 800;
   font-display: swap;
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
 }
 @font-face {
-  font-family: "Plus Jakarta Sans";
-  src: url("assets/stitch/plus-jakarta-sans.woff2") format("woff2");
-  font-weight: 400 700;
+  font-family: "Manrope";
+  src: url("assets/stitch/manrope-cyrillic.woff2") format("woff2");
+  font-weight: 400 800;
   font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
+@font-face {
+  font-family: "Manrope";
+  src: url("assets/stitch/manrope-latin-ext.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("assets/stitch/manrope-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Golos Text";
+  src: url("assets/stitch/golos-text-cyrillic-ext.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: "Golos Text";
+  src: url("assets/stitch/golos-text-cyrillic.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Golos Text";
+  src: url("assets/stitch/golos-text-latin-ext.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Golos Text";
+  src: url("assets/stitch/golos-text-latin.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* The primary families omit these two Uzbek apostrophe forms. */
+@font-face {
+  font-family: "Noto Sans Uzbek";
+  src: url("assets/stitch/noto-sans-uzbek-letters.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+02BB-02BC;
+}
+
 @font-face {
   font-family: "Material Symbols";
   src: url("assets/stitch/material-symbols.woff2") format("woff2");
@@ -34,7 +89,7 @@
   --coral: #ffe4e6;
   --radius: 20px;
   --sidebar: 240px;
-  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+  font-family: "Golos Text", "Noto Sans Uzbek", Arial, sans-serif;
   line-height: 1.55;
   color: var(--ink);
   background: var(--background);
@@ -49,10 +104,10 @@ button, select, input[type="checkbox"] { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 :where(h1, h2, h3, p, ul, dl, dd) { margin: 0; }
 :where(h1, h2, h3, p, dd, li, label) { overflow-wrap: anywhere; }
-h1, h2, h3 { font-family: "Instrument Sans", "Plus Jakarta Sans", Arial, sans-serif; line-height: 1.14; }
-h1 { font-size: clamp(2rem, 4vw, 2.5rem); letter-spacing: -.035em; }
+h1, h2, h3 { font-family: "Manrope", "Golos Text", "Noto Sans Uzbek", Arial, sans-serif; font-weight: 730; line-height: 1.16; }
+h1 { font-size: clamp(2rem, 4vw, 2.5rem); letter-spacing: -.04em; }
 h2 { font-size: clamp(1.28rem, 2.4vw, 1.65rem); letter-spacing: -.025em; }
-h3 { font-size: 1.12rem; letter-spacing: -.012em; }
+h3 { font-size: 1.12rem; font-weight: 690; letter-spacing: -.018em; }
 
 .icon {
   display: inline-block;
@@ -81,7 +136,7 @@ h3 { font-size: 1.12rem; letter-spacing: -.012em; }
 
 .site-header { z-index: 3; position: sticky; top: 0; background: var(--paper); border-bottom: 1px solid var(--line); }
 .header-inner { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 22px; }
-.brand { display: block; width: 108px; flex: 0 0 auto; margin-left: -12px; }
+.brand { display: block; width: 132px; flex: 0 0 auto; }
 .brand img { display: block; width: 100%; height: auto; }
 .main-nav, .header-actions, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .main-nav { gap: 12px; margin-right: auto; }
@@ -102,7 +157,7 @@ h3 { font-size: 1.12rem; letter-spacing: -.012em; }
     border-right: 1px solid var(--line);
   }
   body:not([data-screen="home"]) .header-inner { width: 100%; height: 100%; flex-direction: column; align-items: stretch; padding: 16px 20px; overflow-y: auto; }
-  body:not([data-screen="home"]) .brand { margin-left: -6px; }
+  body:not([data-screen="home"]) .brand { width: 176px; }
   body:not([data-screen="home"]) .main-nav { flex-direction: column; align-items: stretch; gap: 4px; margin: 0; }
   body:not([data-screen="home"]) .main-nav a { display: flex; padding: 7px 14px; border-radius: 999px; }
   body:not([data-screen="home"]) .main-nav a:hover { background: var(--surface); }
@@ -131,9 +186,9 @@ h3 { font-size: 1.12rem; letter-spacing: -.012em; }
 .discovery-copy { display: grid; gap: 24px; }
 .hero-kicker { display: inline-flex; justify-self: start; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; background: var(--navy-lighter); color: #e2e8f0; font-size: .8rem; font-weight: 650; }
 .hero-kicker .icon, .discovery-copy h1 em { color: var(--sky); }
-.discovery-copy h1 { font-size: clamp(2.5rem, 4.1vw, 3.25rem); line-height: 1.12; text-wrap: balance; }
+.discovery-copy h1 { font-size: clamp(2.5rem, 4vw, 3.4rem); font-weight: 790; line-height: 1.1; text-wrap: balance; }
 .discovery-copy h1 em { font-style: normal; }
-.hero-description { max-width: 56ch; color: #e2e8f0; }
+.hero-description { max-width: 57ch; line-height: 1.6; color: #e2e8f0; }
 .discovery-search { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 999px; background: var(--paper); color: var(--ink); }
 .discovery-search input { flex: 1; min-width: 0; padding-block: 8px; border: 0; color: var(--ink); background: var(--paper); font-size: .88rem; }
 .discovery-search select { width: min(31%, 166px); min-height: 40px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 9px; background: var(--surface); color: var(--ink); font-size: .78rem; font-weight: 650; }
@@ -153,7 +208,7 @@ h3 { font-size: 1.12rem; letter-spacing: -.012em; }
 .discovery-stats { background: var(--paper); border-bottom: 1px solid var(--line); }
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; padding-block: 26px; }
 .stats-grid > * { display: flex; align-items: center; gap: 12px; text-decoration: none; }
-.stats-grid strong { display: block; font-size: 1.3rem; }
+.stats-grid strong { display: block; font-family: "Manrope", "Golos Text", sans-serif; font-size: 1.35rem; font-weight: 780; font-variant-numeric: tabular-nums; }
 .stats-grid small { display: block; font-size: .77rem; color: var(--muted); }
 
 .home-content { padding-block: 60px; display: grid; gap: 56px; }
@@ -217,7 +272,7 @@ h3 { font-size: 1.12rem; letter-spacing: -.012em; }
 .state .button { margin-top: 8px; }
 .catalog-card { display: flex; flex-direction: column; gap: 7px; padding: 17px; }
 .catalog-card h3 { margin-top: 6px; }
-.catalog-card p { font-size: .83rem; color: var(--muted); }
+.catalog-card p { font-size: .86rem; line-height: 1.5; color: var(--muted); }
 .card-meta, .card-top, .card-bottom { display: flex; justify-content: space-between; align-items: center; gap: 7px; flex-wrap: wrap; }
 .card-top .icon-tile { border-radius: 50%; }
 [data-category="presidential"] .card-top .icon-tile { color: #1a2e05; background: var(--lime); }
@@ -292,7 +347,7 @@ h3 { font-size: 1.12rem; letter-spacing: -.012em; }
   .shell, .screen:not(.home-screen) { width: calc(100% - 32px); }
   .site-header .main-nav, .header-plan, .header-advisor { display: none; }
   .header-inner { min-height: 56px; }
-  .brand { width: 98px; }
+  .brand { width: 116px; }
   .mobile-nav {
     position: fixed; z-index: 4; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
     padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--paper); border-top: 1px solid var(--line);
@@ -302,7 +357,7 @@ h3 { font-size: 1.12rem; letter-spacing: -.012em; }
   .discovery-layout { min-height: 0; padding-block: 32px; grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .discovery-visual, .discovery-stats, .hero-shortcuts, .discovery-search select { display: none; }
   .discovery-copy { gap: 17px; }
-  .discovery-copy h1 { font-size: clamp(1.95rem, 6vw, 2.5rem); text-wrap: pretty; }
+  .discovery-copy h1 { font-size: clamp(1.95rem, 7vw, 2.5rem); line-height: 1.13; text-wrap: balance; }
   .hero-description { font-size: .89rem; }
   .discovery-search { border-radius: 16px; }
   .home-content { padding-block: 24px 40px; gap: 24px; }
