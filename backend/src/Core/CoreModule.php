@@ -20,10 +20,10 @@ final class CoreModule implements Module
         try {
             $pdo = Db::pdo();
             $db = (int)$pdo->query('SELECT 1')->fetchColumn() === 1;
-            // Catalog tables belong to BE-2 (002_catalog.sql); absent until that migration runs.
+            // Catalog = BE-2: loaded only after a completed import (not merely when the tables exist).
             try {
-                $catalog = (int)$pdo->query('SELECT COUNT(*) FROM institutions')->fetchColumn() > 0;
-            } catch (\PDOException) {
+                $catalog = class_exists(\Qadam\Catalog\Module::class) && \Qadam\Catalog\Module::isLoaded();
+            } catch (\Throwable) {
                 $catalog = false;
             }
         } catch (\Throwable $e) {

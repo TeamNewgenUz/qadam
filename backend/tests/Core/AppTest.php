@@ -20,14 +20,33 @@ final class AppTest extends TestCase
         $this->assertTrue((bool)preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $data['time']));
     }
 
-    public function testHealthSeesCatalogTable(): void
+    /** catalog.loaded follows Catalog\Module::isLoaded(): false until an import completes, even if tables/rows exist. */
+    public function testHealthCatalogLoadedFollowsTheImport(): void
     {
-        // Simulates BE-2's table only to check health's read; not BE-2's schema.
-        if (!in_array('institutions', $this->pdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN), true)) {
-            $this->pdo->exec('CREATE TABLE institutions (id VARCHAR(64) PRIMARY KEY)');
+        $loaded = fn (): bool => $this->call('GET', '/api/health')->body()['data']['catalog']['loaded'];
+        $this->assertFalse($loaded(), 'migrated but empty');
+        if (!class_exists(\Qadam\Catalog\Importer::class)) {
+            return;                                                     // Catalog (BE-2) not in this checkout
         }
-        $this->pdo->exec("INSERT INTO institutions (id) VALUES ('T-1')");
-        $this->assertSame(['loaded' => true], $this->call('GET', '/api/health')->body()['data']['catalog']);
+        $this->pdo->exec("INSERT INTO institutions (id, category, data_mode, name, payload, sort) VALUES ('T-1', 'lyceum', 'catalog', 'T', '{}', 0)");
+        $this->assertFalse($loaded(), 'a row without the import marker is not a loaded catalog');
+        $this->pdo->exec('DELETE FROM institutions');
+        $file = tempnam(sys_get_temp_dir(), 'qadam-health-');
+        try {
+            file_put_contents($file, json_encode(['lyceums' => [['id' => 'AL-01', 'name' => 'Birinchi', 'directions' => []]]]));
+            (new \Qadam\Catalog\Importer($this->pdo))->importFile($file);
+        } finally {
+            unlink($file);
+        }
+        $this->assertTrue($loaded(), 'after a completed import');
+    }
+
+    public function testHealthSurvivesWithoutTables(): void
+    {
+        \Qadam\Core\Db::setPdo(new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]));
+        $res = $this->call('GET', '/api/health');
+        $this->assertSame(200, $res->status());
+        $this->assertSame(['loaded' => false], $res->body()['data']['catalog']);
     }
 
     public function testUncaughtErrorIs500WithoutDetails(): void

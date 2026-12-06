@@ -13,8 +13,11 @@ final class SqliteCatalogRepository implements CatalogRepository
 
     public function isLoaded(): bool
     {
-        $schema = $this->db->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'catalog_meta'");
-        return $schema->fetchColumn() !== false && is_string($this->metadata('imported_at'));
+        try {
+            return is_string($this->metadata('imported_at'));
+        } catch (\PDOException) {
+            return false;                        // no catalog_meta table yet (migration not applied)
+        }
     }
 
     public function meta(): array
