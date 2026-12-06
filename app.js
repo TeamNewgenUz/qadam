@@ -22,6 +22,12 @@ const PROFILE_KEYS = ["grade", "schoolRecord", "photo", "certificate"];
 const PROFILE_VALUES = { grade: ["grade4", "grade9", "grade11", "graduate"], schoolRecord: ["yes", "no"], photo: ["yes", "no"], certificate: ["yes", "no"] };
 const DEMO_PROFILE = { grade: "grade9", schoolRecord: "no", photo: "yes", certificate: "" };
 const missing = () => t("Нужно уточнить");
+/* Backend (api.js + backend-sync.js) — ИХТИЯРИЙ режим. Нет скриптов / нет сервера (Vercel, file://) → всё работает как раньше на localStorage. */
+const BackendLib = window.QadamBackend || null;
+const Backend = BackendLib && window.QadamApi ? BackendLib.createBackend(window.QadamApi) : {
+  isOnline: () => false, canWrite: () => false, user: () => null, userId: () => "", dropUser() {},
+  init: () => Promise.resolve({ online: false, user: null })
+};
 
 const main = document.querySelector("#main");
 const state = readState();
@@ -31,6 +37,8 @@ let storageBlocked = false;
 let toastTimer;
 let lastRoute;
 let catalogSignature = "";
+let catalogReady = Promise.resolve();   // завершение первой загрузки каталога (нужно для переноса планов с сервера)
+let backendSeen = false;                // сервер хотя бы раз отвечал в этой сессии → показываем кнопку аккаунта
 
 /* ---------- безопасные помощники DOM ---------- */
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -104,6 +112,8 @@ function readState() {
     selectedProgram: typeof saved.selectedProgram === "string" ? saved.selectedProgram : "",
     selectedCycle: typeof saved.selectedCycle === "string" ? saved.selectedCycle : "",
     activePlan: typeof saved.activePlan === "string" ? saved.activePlan : "",
+    syncOwner: typeof saved.syncOwner === "string" ? saved.syncOwner : "",   // id аккаунта, которому принадлежат локальные данные
+    syncDirty: saved.syncDirty === true,                                      // есть локальные изменения, не дошедшие до сервера
     plans
   };
 }
@@ -405,7 +415,7 @@ function browseCatalog(category, query = "") {
 function loadCatalog() {
   catalogLoad = "loading";
   renderCatalog();
-  Data.loadCatalog()
+  catalogReady = Data.loadCatalog()
     .then((result) => {
       catalogResult = result;
       catalogLoad = "loaded";
@@ -506,6 +516,19 @@ function sourceItem(source) {
   return item;
 }
 
+function paintRequirements(program, results) {
+  $("#requirement-list").replaceChildren(...results.map((item) => {
+    const row = clone("requirement-template");
+    row.dataset.status = item.status;
+    bind(row, "label", I18n.requirement(item.label));
+    bind(row, "reason", I18n.reason(item, program.admissionCycle) + (item.optional ? " " + t("Необязательное условие.") : ""));
+    bind(row, "status-label", t(STATUS_LABEL[item.status]) || missing());
+    const source = item.source;
+    setLink($('[data-bind="source"]', row), source && source.url, t("Источник: {label}", { label: text(t(source?.label)) }) + (source && source.year ? " (" + source.year + ")" : ""));
+    return row;
+  }));
+}
+
 function renderCheck() {
   const program = selectedProgram();
   const inst = program && institutionById(program.institutionId);
@@ -555,16 +578,8 @@ function renderCheck() {
   $("#program-sources-empty").hidden = sources.length > 0;
 
   const results = evaluate(program, state.profile);
-  $("#requirement-list").replaceChildren(...results.map((item) => {
-    const row = clone("requirement-template");
-    row.dataset.status = item.status;
-    bind(row, "label", I18n.requirement(item.label));
-    bind(row, "reason", I18n.reason(item, program.admissionCycle) + (item.optional ? " " + t("Необязательное условие.") : ""));
-    bind(row, "status-label", t(STATUS_LABEL[item.status]) || missing());
-    const source = item.source;
-    setLink($('[data-bind="source"]', row), source && source.url, t("Источник: {label}", { label: text(t(source?.label)) }) + (source && source.year ? " (" + source.year + ")" : ""));
-    return row;
-  }));
+  paintRequirements(program, results);
+  requestServerEvaluate(program, results);
 
   $('[data-action="create-plan"]').textContent = t(state.plans[storageKey(program)] ? "Открыть план" : "Создать план");
   const compared = comparisonIndex(program) !== -1;
@@ -656,15 +671,22 @@ function comparisonCard(program) {
 }
 
 /* ---------- план ---------- */
+/** deadline.state (logic.js и сервер одинаково) → data-deadline-kind: open→confirmed, closed→closed, unknown→unknown|archived, personal→personal. */
+function deadlineKind(deadline) {
+  if (BackendLib) return BackendLib.deadlineKind(deadline);
+  if (!deadline) return "unknown";
+  return { open: "confirmed", closed: "closed", personal: "personal" }[deadline.state] || (deadline.archive ? "archived" : "unknown");
+}
 function deadlineView(plan) {
   const app = plan.application;
   if (app.state === "closed") return { kind: "closed", label: closedLabel(plan) };
   if (app.state === "not-open") return { kind: "confirmed", label: t("Приём ещё не открыт") };
   if (app.state === "open") {
-    const task = plan.tasks.find((item) => item.deadline?.state === "open");
+    const task = plan.tasks.find((item) => deadlineKind(item.deadline) === "confirmed");
     return { kind: "confirmed", label: task ? t("до {date}", { date: I18n.date(task.deadline.date) }) : t("Приём открыт") };
   }
-  const archived = plan.tasks.map((item) => item.deadline?.archive).find(Boolean);
+  const archivedTask = plan.tasks.find((item) => deadlineKind(item.deadline) === "archived");
+  const archived = archivedTask && archivedTask.deadline.archive;
   if (archived) return { kind: "archived", label: t("Дата уточняется · в {year} было до {date} (архив)", {
     year: archived.cycle, date: I18n.date(archived.date)
   }) };
@@ -789,6 +811,7 @@ function updatePersonalDeadline(form, date) {
   const plan = Logic.setPersonalDeadline(current, taskId, date);
   persistPlan(entry.program, plan);
   if (save()) announce(t(date ? "Личный срок сохранён" : "Личный срок удалён"));
+  mirror(() => Backend.personalDeadline(Logic.planKey(entry.program), taskId, date || null));
   renderPlan();
   $(`[data-personal-deadline][data-deadline-task="${CSS.escape(taskId)}"] input`)?.focus();
 }
@@ -893,6 +916,7 @@ main.addEventListener("click", (event) => {
     persistPlan(program, makePlan(program));
     save();
     announce(t(existed ? "План открыт" : "План создан"));
+    mirror(() => Backend.putPlan(Logic.planKey(program), program));
     go("plan");
   }
 });
@@ -945,6 +969,12 @@ main.addEventListener("submit", (event) => {
   feedback.hidden = !ok;
   feedback.textContent = ok ? t("Профиль сохранён.") : "";
   if (ok) announce(t("Профиль сохранён"));
+  mirror(() => Backend.saveProfile(state.profile)).then((res) => {
+    if (!res) return;
+    feedback.hidden = false;
+    if (res.ok) feedback.textContent = t("Профиль сохранён.") + " " + t("Сохранено и в аккаунте.");
+    else feedback.textContent = (ok ? t("Профиль сохранён.") + " " : "") + t(res.info.message);
+  });
 });
 
 main.addEventListener("input", (event) => {
@@ -979,8 +1009,11 @@ main.addEventListener("change", (event) => {
   } else if (target.dataset.action === "toggle-task") {
     const { entry } = activePlanEntry();
     if (!entry) return;
-    const plan = Logic.setManualMark(makePlan(entry.program), target.dataset.task, target.checked, new Date().toISOString());
+    const at = new Date().toISOString();
+    const plan = Logic.setManualMark(makePlan(entry.program), target.dataset.task, target.checked, at);
     persistPlan(entry.program, plan);
+    const taskId = target.dataset.task, checked = target.checked;
+    mirror(() => Backend.mark(Logic.planKey(entry.program), taskId, checked, at));
     if (save()) announce(t(target.checked ? "Задача отмечена" : "Отметка снята"));
     renderPlan();
     $(`[data-task="${CSS.escape(target.dataset.task)}"]`)?.focus();
@@ -989,12 +1022,220 @@ main.addEventListener("change", (event) => {
     if (!entry) return;
     const plan = Logic.setUserSubmitted(makePlan(entry.program), target.checked, new Date().toISOString());
     persistPlan(entry.program, plan);
+    const submitted = target.checked;
+    mirror(() => Backend.submitted(Logic.planKey(entry.program), submitted));
     if (save()) announce(t(target.checked ? "Подача отмечена (личная отметка)" : "Отметка о подаче снята"));
     renderPlan();
   }
 });
 
 window.addEventListener("hashchange", render);
+
+/* ---------- backend (ихтиярий режим) ---------- */
+/* localStorage остаётся источником для отрисовки и резервной копией; сервер — постоянное хранение.
+ * Любая серверная ошибка не ломает локальную работу: показывается короткое сообщение, изменения помечаются «не синхронизировано». */
+function markDirty() {
+  if (state.syncOwner && !state.syncDirty) { state.syncDirty = true; save(); }
+}
+/** Повторить изменение на сервере. op() → результат Backend (не бросает). Без входа или без сервера — тихо только локально. */
+async function mirror(op) {
+  if (!backendSeen) return null;
+  if (!Backend.isOnline() || !Backend.canWrite()) { markDirty(); return null; }
+  const res = await op();
+  if (!res.ok) onSyncError(res.info);
+  return res;
+}
+function onSyncError(info) {
+  if (info.kind === "auth" || info.kind === "network") markDirty();
+  updateAccountUi();
+  announce(t(info.message));
+}
+
+const evalCache = new Map();
+let evalSeq = 0;
+/** Серверный POST /api/evaluate накладывается на локальный результат (по id). Не совпало количество — остаётся локальный. */
+function requestServerEvaluate(program, localResults) {
+  if (!Backend.isOnline()) return;
+  const key = JSON.stringify([program.id, program.admissionCycle, state.profile]);
+  const token = ++evalSeq;
+  const apply = (serverResults) => {
+    if (token !== evalSeq || currentRoute() !== "check") return;
+    const current = selectedProgram();
+    if (!current || current.id !== program.id || current.admissionCycle !== program.admissionCycle) return;
+    if (!Array.isArray(serverResults) || serverResults.length !== localResults.length) return;
+    const byId = new Map(serverResults.map((item) => [item.id, item]));
+    if (localResults.some((item) => !byId.has(item.id))) return;
+    paintRequirements(program, localResults.map((item) => {
+      const remote = byId.get(item.id);
+      return { ...item, status: remote.status, reason: remote.reason, reasonCode: remote.reasonCode, source: remote.source || item.source };
+    }));
+  };
+  if (evalCache.has(key)) { apply(evalCache.get(key)); return; }
+  Backend.evaluate({ programId: program.id, cycle: program.admissionCycle, profile: state.profile }).then((res) => {
+    if (!res.ok) { updateAccountUi(); return; }   // 404/сеть: остаются локальные результаты
+    evalCache.set(key, res.data && res.data.results);
+    apply(res.data && res.data.results);
+  });
+}
+
+function modernPlanEntries() {
+  return savedPlans().filter(({ key }) => BackendLib.isModernEntry(state.plans[key])).map(({ key, program }) => ({
+    key: Logic.planKey(program), programId: program.id, cycle: program.admissionCycle, entry: state.plans[key]
+  }));
+}
+/** Серверные профиль и планы → локальное состояние (сервер главнее при совпадении ключа; локальные записи, которых нет на сервере, остаются). */
+function applyServerState({ profile, plans }) {
+  if (BackendLib.hasProfile(profile)) state.profile = cleanProfile(profile);
+  let skipped = 0;
+  for (const plan of Array.isArray(plans) ? plans : []) {
+    if (!plan || plan.unavailable) { skipped++; continue; }
+    const program = programFor(plan.programId, plan.cycle);
+    if (!program || program.admissionCycle !== plan.cycle) { skipped++; continue; }
+    state.plans[storageKey(program)] = BackendLib.planToStored(plan);
+  }
+  cycleCache.clear();
+  return skipped;
+}
+
+async function afterSignIn() {
+  const uid = Backend.userId();
+  if (!uid) return;
+  await catalogReady;
+  let needPush;
+  if (state.syncOwner && state.syncOwner !== uid) {
+    // На этом устройстве данные другого аккаунта: чужое не переносим.
+    state.profile = cleanProfile({});
+    state.plans = {};
+    state.activePlan = "";
+    state.selected = state.selectedProgram = state.selectedCycle = "";
+    state.syncOwner = uid;
+    state.syncDirty = false;
+    needPush = false;
+  } else {
+    needPush = !state.syncOwner || state.syncDirty;
+  }
+  if (needPush) {
+    const pushed = await Backend.push({ profile: state.profile, selected: state.selected, plans: state.plans }, modernPlanEntries(), { forceProfile: state.syncDirty });
+    if (!pushed.ok) { onSyncError(pushed.info); return; }   // локальные данные целы, повторим при следующем входе
+    state.syncOwner = uid;
+    state.syncDirty = false;
+    const lost = pushed.data.skipped.filter((item) => item.reason === "ambiguous_program" || item.reason === "institution_not_found").length;
+    if (lost) announce(t("Часть старых отметок не перенесена: выберите программу и создайте план заново."));
+  }
+  const pulled = await Backend.pull();
+  if (!pulled.ok) { onSyncError(pulled.info); return; }
+  applyServerState(pulled.data);
+  save();
+  updateAccountUi();
+  render();
+}
+
+/* ---- аккаунт: кнопка в шапке + диалог входа ---- */
+const ACCOUNT_DIALOG_STYLE = "width:min(440px,calc(100% - 32px));max-height:calc(100% - 40px);padding:22px;color:var(--ink);border:1px solid var(--line);border-radius:var(--radius)";
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "text") node.textContent = value;
+    else node[key] = value;
+  }
+  node.append(...children);
+  return node;
+}
+
+function mountAccount() {
+  if ($("#account-button")) return;
+  const icon = el("span", { className: "icon", text: "person" });
+  icon.setAttribute("aria-hidden", "true");
+  const button = el("button", { id: "account-button", type: "button", className: "button button-secondary" }, icon, el("span", { id: "account-label" }));
+  $(".header-actions").prepend(button);
+  const dialog = el("dialog", { id: "account-dialog" });
+  dialog.setAttribute("aria-labelledby", "account-title");
+  dialog.style.cssText = ACCOUNT_DIALOG_STYLE;
+  document.body.append(dialog);
+  button.addEventListener("click", () => { renderAccountDialog(); dialog.showModal(); });
+}
+
+function updateAccountUi() {
+  const button = $("#account-button");
+  if (!button) return;
+  const user = Backend.user();
+  let label;
+  if (!Backend.isOnline()) label = t("Нет связи");
+  else label = user ? (user.name || user.email || t("Аккаунт")) : t("Войти");
+  $("#account-label", button).textContent = label;
+  button.title = !Backend.isOnline() ? t("Сервер недоступен: данные хранятся в этом браузере")
+    : user ? t("Данные синхронизируются с аккаунтом") : t("Войдите, чтобы сохранять данные на сервере");
+  const dialog = $("#account-dialog");
+  if (dialog && dialog.open && !dialog.querySelector("form input:focus")) renderAccountDialog();
+}
+
+function renderAccountDialog(errorMessage = "") {
+  const dialog = $("#account-dialog");
+  const user = Backend.user();
+  const close = el("button", { type: "button", className: "button button-secondary", text: t("Закрыть") });
+  close.addEventListener("click", () => dialog.close());
+  const head = el("div", { className: "section-bar" }, el("h2", { id: "account-title", text: t("Аккаунт") }), close);
+  const error = el("p", { className: "notice notice-error", hidden: !errorMessage, text: errorMessage });
+  error.setAttribute("role", "alert");
+  const parts = [head];
+  if (!Backend.isOnline()) {
+    const retry = el("button", { type: "button", className: "button button-primary", text: t("Повторить подключение") });
+    retry.addEventListener("click", async () => { retry.disabled = true; await initBackend(); renderAccountDialog(); });
+    parts.push(el("p", { text: t("Сервер недоступен. Приложение работает в этом браузере: данные сохраняются локально.") }), retry);
+  } else if (user) {
+    const out = el("button", { type: "button", className: "button button-secondary", text: t("Выйти") });
+    out.addEventListener("click", async () => {
+      const res = await Backend.signOut();
+      if (!res.ok) { renderAccountDialog(t(res.info.message)); return; }
+      announce(t("Вы вышли из аккаунта"));
+      updateAccountUi();
+      dialog.close();
+    });
+    parts.push(el("p", { text: t("Вы вошли как {email}", { email: user.email || user.name || "" }) }),
+      el("p", { text: t(state.syncDirty ? "Есть изменения, не дошедшие до сервера: они отправятся при следующем входе." : "Профиль и планы сохраняются в аккаунте; копия остаётся в этом браузере.") }), out, error);
+  } else {
+    const field = (label, attrs) => el("label", { className: "field" }, el("span", { text: label }), el("input", attrs));
+    const form = el("form", { id: "account-form" },
+      field(t("Эл. почта"), { name: "email", type: "email", required: true, autocomplete: "email", maxLength: 254 }),
+      field(t("Пароль (не короче 10 символов)"), { name: "password", type: "password", required: true, autocomplete: "current-password", maxLength: 200 }),
+      field(t("Имя (для регистрации, необязательно)"), { name: "name", autocomplete: "name", maxLength: 100 }),
+      error,
+      el("div", { className: "actions" },
+        el("button", { type: "submit", value: "login", className: "button button-primary", text: t("Войти") }),
+        el("button", { type: "submit", value: "register", className: "button button-secondary", text: t("Зарегистрироваться") })));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const action = event.submitter && event.submitter.value === "register" ? "register" : "login";
+      const { email, password, name } = form.elements;
+      const res = action === "register"
+        ? await Backend.signUp(email.value.trim(), password.value, name.value.trim() || null)
+        : await Backend.signIn(email.value.trim(), password.value);
+      if (!res.ok) {
+        error.textContent = t(res.info.message);
+        error.hidden = false;
+        updateAccountUi();
+        return;
+      }
+      dialog.close();
+      updateAccountUi();
+      announce(t("Вы вошли в аккаунт"));
+      await afterSignIn();
+    });
+    parts.push(el("p", { text: t("Вход необязателен: без него данные хранятся только в этом браузере.") }), form);
+  }
+  dialog.replaceChildren(...parts);
+}
+
+/** health → me → (если вошли) синхронизация. Не бросает; без сервера ничего не меняется. */
+async function initBackend() {
+  let info;
+  try { info = await Backend.init(); } catch { return; }
+  if (!info.online) { updateAccountUi(); return; }
+  backendSeen = true;
+  mountAccount();
+  updateAccountUi();
+  if (info.user) await afterSignIn();
+}
 
 /* ---------- запуск ---------- */
 mount();
@@ -1023,3 +1264,4 @@ try {
 }
 render();
 loadCatalog();
+initBackend();
