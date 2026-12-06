@@ -410,7 +410,7 @@ h3 { font-size: 1.12rem; font-weight: 690; letter-spacing: -.018em; }
 }
 
 /* ---------- пробные тесты ---------- */
-.practice-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; align-items: start; }
+.practice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; align-items: start; }
 .practice-card { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 80px; }
 .practice-card h2 { font-size: 1.22rem; margin-bottom: 0; }
 .practice-card h3 { margin-top: 6px; font-size: .95rem; }
@@ -423,7 +423,7 @@ h3 { font-size: 1.12rem; font-weight: 690; letter-spacing: -.018em; }
 .practice-sources small { color: var(--muted); }
 .practice-note { color: var(--muted); font-size: .86rem; }
 .practice-last { padding: 9px 12px; border-radius: 12px; background: var(--surface); color: var(--ink) !important; font-size: .88rem; font-weight: 600; }
-.practice-home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
+.practice-home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
 .practice-home-card { display: flex; align-items: center; gap: 13px; text-decoration: none; }
 .practice-home-card:hover { border-color: var(--blue); }
 .practice-home-card strong { display: block; font-size: 1.05rem; }
@@ -460,9 +460,6 @@ h3 { font-size: 1.12rem; font-weight: 690; letter-spacing: -.018em; }
 .practice-review-item p { margin-top: 4px; }
 .practice-review-q { font-weight: 650; color: var(--ink) !important; }
 
-@media (max-width: 1100px) {
-  .practice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 959px) {
   .practice-bar { top: 56px; }
 }
