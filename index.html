@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f8f5">
+  <title>Qadam — План поступления</title>
+  <meta name="description" content="Выберите учреждение, проверьте требования и соберите свой план поступления.">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="data.js"></script>
+  <script defer src="logic.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#catalog" aria-label="Qadam — в каталог"><img src="assets/qadam.png" alt="Qadam — For your future"></a>
+    <nav aria-label="Разделы">
+      <a href="#catalog"><span aria-hidden="true">⌂</span> Каталог</a>
+      <a href="#profile"><span aria-hidden="true">◎</span> Мой профиль</a>
+      <a href="#check"><span aria-hidden="true">≡</span> Проверка</a>
+      <a href="#plan"><span aria-hidden="true">✓</span> Мой план</a>
+    </nav>
+    <div class="sidebar-foot"><span class="demo-dot"></span> Демо хакатона</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><span id="location">Каталог</span><a class="profile-pill" href="#profile"><span class="avatar" aria-hidden="true">Q</span> Профиль</a></header>
+    <main id="main"></main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<noscript>Для работы Qadam включите JavaScript.</noscript>
+</body>
+</html>
