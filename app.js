@@ -12,8 +12,9 @@ const I18n = window.QadamI18n;
 const { t } = I18n;
 const ROUTES = {
   home: "Главная", catalog: "Каталог", profile: "Мой профиль", check: "Проверка", plan: "Мой план",
-  compare: "Сравнение", advisor: "Помощник", saved: "Избранное", scholarships: "Гранты", courses: "Курсы"
+  compare: "Сравнение", advisor: "Помощник", saved: "Избранное", scholarships: "Гранты", courses: "Курсы", tests: "Пробные тесты"
 };
+const Practice = window.QadamPractice;
 const COURSE_TOPICS = { ielts: "IELTS", sat: "SAT", coding: "Программирование" };
 const CATEGORY_ICONS = { lyceum: "menu_book", presidential: "stars", university: "account_balance" };
 const STATUS_LABEL = { done: "Выполнено", needed: "Нужно выполнить", unknown: "Нужно уточнить" };
@@ -115,8 +116,24 @@ function readState() {
     activePlan: typeof saved.activePlan === "string" ? saved.activePlan : "",
     syncOwner: typeof saved.syncOwner === "string" ? saved.syncOwner : "",   // id аккаунта, которому принадлежат локальные данные
     syncDirty: saved.syncDirty === true,                                      // есть локальные изменения, не дошедшие до сервера
+    practice: cleanPracticeResults(saved.practice),
     plans
   };
+}
+
+/* Результаты пробных тестов: { [testId]: { date, correct, total, percent, estimate, best } } */
+function cleanPracticeResults(value) {
+  const out = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const test of Practice ? Practice.TESTS : []) {
+    const r = value[test.id];
+    if (!r || typeof r !== "object") continue;
+    const nums = ["correct", "total", "percent", "best"].every((k) => Number.isFinite(r[k]));
+    if (!nums || typeof r.date !== "string") continue;
+    out[test.id] = { date: r.date, correct: r.correct, total: r.total, percent: r.percent, best: r.best,
+      estimate: Number.isFinite(r.estimate) ? r.estimate : null };
+  }
+  return out;
 }
 
 function save() {
@@ -492,6 +509,230 @@ function openCourseDraft() {
   $("#course-draft-dialog").showModal();
 }
 
+/* ---------- пробные тесты (practice.js) ---------- */
+let practice = null;        // { testId, answers: { [questionId]: index }, startedAt, timer, result }
+let practiceFocus = "";     // тест, к карточке которого нужно прокрутить список
+
+const loc = (value) => Practice.localize(value, state.language);
+const number = (value) => new Intl.NumberFormat(state.language === "uz" ? "uz-UZ" : "ru-RU", { maximumFractionDigits: 1 }).format(value);
+
+function formatClock(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const pad = (n) => String(n).padStart(2, "0");
+  return pad(Math.floor(total / 60)) + ":" + pad(total % 60);
+}
+
+function practiceBadge(test) {
+  const o = test.official;
+  return t("{q} вопросов · {max} баллов", { q: o.questions, max: o.maxScore });
+}
+
+function confidenceBadge(confidence) {
+  return el("span", { className: "badge practice-confidence", text: t(CONFIDENCE_LABEL[confidence]) });
+}
+
+function practiceCard(test) {
+  const card = el("article", { className: "panel practice-card", id: "practice-card-" + test.id });
+  const head = el("div", { className: "practice-card-head" },
+    el("span", { className: "icon icon-tile " + test.tone, text: test.icon, ariaHidden: "true" }),
+    el("span", { className: "badge", text: practiceBadge(test) }));
+  const facts = el("dl", { className: "deadline-list practice-facts" });
+  for (const fact of test.official.facts) {
+    facts.append(el("div", {}, el("dt", { text: loc(fact.label) }),
+      el("dd", {}, el("span", { text: loc(fact.value) }), ...(fact.confidence ? [" ", confidenceBadge(fact.confidence)] : []))));
+  }
+  const sources = el("ul", { className: "practice-sources" });
+  for (const source of test.sources) {
+    const link = el("a", { className: "source-link", text: loc(source.label), href: source.url, target: "_blank", rel: "noopener noreferrer" });
+    sources.append(el("li", {}, link, " · ", el("small", { text: t(CONFIDENCE_LABEL[source.confidence]) })));
+  }
+  const last = state.practice[test.id];
+  const lastLine = el("p", { className: "practice-last" });
+  if (last) {
+    lastLine.textContent = t("Последний результат: {c} из {n} ({p}%), лучший — {b}%", { c: last.correct, n: last.total, p: last.percent, b: last.best })
+      + (last.estimate !== null && test.official.maxScore ? " · " + t("≈ {e} из {max} баллов", { e: number(last.estimate), max: test.official.maxScore }) : "");
+  } else lastLine.hidden = true;
+  const start = el("button", { type: "button", className: "button button-primary",
+    text: t(last ? "Пройти ещё раз ({n} вопросов)" : "Начать тест ({n} вопросов)", { n: Practice.questionCount(test) }) });
+  start.dataset.action = "practice-start";
+  start.dataset.test = test.id;
+  card.append(head, el("h2", { text: loc(test.title) }), el("p", { text: loc(test.audience) }),
+    el("h3", { text: t("Формат реального экзамена") }), facts,
+    el("p", { className: "practice-note", text: loc(test.sampleNote) }),
+    el("h3", { text: t("Источники") }), sources, lastLine, start);
+  return card;
+}
+
+function renderPracticeList() {
+  $("#practice-list").replaceChildren(...Practice.TESTS.map(practiceCard));
+}
+
+function blockMeta(block) {
+  const parts = [t("{n} вопросов здесь", { n: block.questions.length }), t("на экзамене {n}", { n: block.officialQuestions })];
+  if (block.weight) parts.push(t("{w} балла за вопрос", { w: number(block.weight) }));
+  return parts.join(" · ");
+}
+
+function renderPracticeRunner(test) {
+  const runner = $("#practice-runner");
+  const back = el("button", { type: "button", className: "button button-secondary" },
+    el("span", { className: "icon", text: "arrow_back", ariaHidden: "true" }), el("span", { text: t("Все тесты") }));
+  back.dataset.action = "practice-exit";
+  const timer = el("span", { id: "practice-timer", className: "practice-timer" },
+    el("span", { className: "icon", text: "timer", ariaHidden: "true" }), el("span", { id: "practice-clock" }));
+  const progress = el("span", { id: "practice-progress", className: "badge" });
+  const bar = el("div", { className: "practice-bar" }, back, el("strong", { text: loc(test.title) }), timer, progress);
+  const intro = el("p", { className: "notice practice-intro", text: t("Вопросы составлены Qadam для тренировки, это не официальные задания.")
+    + (test.recommendedMinutes ? " " + t("Рекомендуемое время: {m} мин (как на реальном тесте: {real} мин на {q} вопросов).", { m: test.recommendedMinutes, real: test.official.minutes, q: test.official.questions }) : "") });
+
+  const form = el("form", { id: "practice-form", className: "content-stack" });
+  let counter = 0;
+  const shownPassages = new Set();
+  for (const block of test.blocks) {
+    const section = el("section", { className: "panel practice-block" });
+    section.append(el("h2", { text: loc(block.title) }), el("p", { className: "practice-block-meta", text: blockMeta(block) }));
+    for (const question of block.questions) {
+      if (question.passage && !shownPassages.has(question.passage)) {
+        shownPassages.add(question.passage);
+        section.append(el("blockquote", { className: "practice-passage", lang: "en" },
+          el("strong", { text: t("Прочитайте текст и ответьте на вопросы.") }), el("p", { text: Practice.PASSAGES[question.passage] })));
+      }
+      const fieldset = el("fieldset", { className: "practice-question" });
+      fieldset.append(el("legend", { text: ++counter + ". " + loc(question.q) }));
+      question.options.forEach((option, index) => {
+        const input = el("input", { type: "radio", name: question.id, value: String(index) });
+        input.checked = practice.answers[question.id] === index;
+        fieldset.append(el("label", { className: "practice-option" }, input,
+          el("span", { className: "practice-letter", text: "ABCD"[index] }), el("span", { text: loc(option) })));
+      });
+      section.append(fieldset);
+    }
+    form.append(section);
+  }
+  form.append(el("div", { className: "actions" }, el("button", { type: "submit", className: "button button-primary", text: t("Завершить и проверить") })));
+  runner.replaceChildren(bar, intro, form);
+  updatePracticeProgress();
+  tickPractice();
+}
+
+function updatePracticeProgress() {
+  const test = practice && Practice.findTest(practice.testId);
+  const badge = $("#practice-progress");
+  if (!test || !badge) return;
+  const answered = Object.keys(practice.answers).length;
+  badge.textContent = t("Отвечено {a} из {n}", { a: answered, n: Practice.questionCount(test) });
+}
+
+function tickPractice() {
+  const clock = $("#practice-clock");
+  if (clock && practice && !practice.result) clock.textContent = formatClock(Date.now() - practice.startedAt);
+}
+
+function startPractice(testId) {
+  const test = Practice.findTest(testId);
+  if (!test) return;
+  stopPractice();
+  practice = { testId, answers: {}, startedAt: Date.now(), timer: setInterval(tickPractice, 1000), result: null };
+  renderTests();
+  window.scrollTo(0, 0);
+  $("#practice-form legend")?.closest("fieldset")?.querySelector("input")?.focus({ preventScroll: true });
+}
+
+function stopPractice() {
+  if (practice?.timer) clearInterval(practice.timer);
+  practice = null;
+}
+
+function finishPractice() {
+  if (!practice || practice.result) return;
+  clearInterval(practice.timer);
+  const result = Practice.score(practice.testId, practice.answers);
+  result.elapsed = Date.now() - practice.startedAt;
+  practice.result = result;
+  const previous = state.practice[practice.testId];
+  state.practice[practice.testId] = { date: new Date().toISOString(), correct: result.correct, total: result.total,
+    percent: result.percent, estimate: result.estimate, best: Math.max(result.percent, previous?.best || 0) };
+  if (save()) announce(t("Результат сохранён в этом браузере"));
+  renderTests();
+  window.scrollTo(0, 0);
+  $("#practice-result h2")?.focus({ preventScroll: true });
+}
+
+function renderPracticeResult(test) {
+  const r = practice.result;
+  const summary = el("section", { className: "advisor-summary practice-summary" });
+  const heading = el("h2", { tabIndex: -1, text: t("{c} из {n} верно ({p}%)", { c: r.correct, n: r.total, p: r.percent }) });
+  const lines = [el("p", { text: loc(test.title) + " · " + t("время: {time}", { time: formatClock(r.elapsed) }) })];
+  if (r.estimate !== null) {
+    lines.push(el("p", { className: "practice-estimate", text: t("Ориентир по шкале реального теста: ≈ {e} из {max} баллов", { e: number(r.estimate), max: r.maxScore }) }));
+  }
+  summary.append(el("div", {}, heading, ...lines));
+
+  const table = el("ul", { className: "item-list practice-breakdown" });
+  test.blocks.forEach((block, i) => {
+    const b = r.blocks[i];
+    const detail = b.officialMax !== undefined
+      ? t("≈ {e} из {max} баллов на экзамене", { e: number(b.estimate), max: number(b.officialMax) })
+      : t("≈ {k} из {n} верных на экзамене", { k: b.estimatedCorrect, n: b.officialQuestions });
+    table.append(el("li", { className: "item-row" }, el("strong", { text: loc(block.title) }),
+      el("span", { text: t("{c} из {n}", { c: b.correct, n: b.total }) + " · " + detail })));
+  });
+  const method = el("p", { className: "practice-note", text: r.estimate !== null
+    ? t("Как считаем: доля верных ответов в каждом блоке × максимальный балл блока на реальном тесте. Это ориентир, а не прогноз результата.")
+    : t("Баллы за вопрос официально не опубликованы, поэтому показываем долю верных ответов по каждому предмету.") });
+  const breakdown = el("section", { className: "panel" }, el("h2", { text: t("Результат по блокам") }), table, method);
+
+  const review = el("section", { className: "panel" }, el("h2", { text: t("Разбор ответов") }));
+  const list = el("ol", { className: "practice-review" });
+  for (const block of test.blocks) {
+    for (const q of block.questions) {
+      const given = practice.answers[q.id];
+      const ok = given === q.answer;
+      const item = el("li", { className: "practice-review-item" });
+      item.dataset.status = ok ? "done" : "needed";
+      item.append(el("p", { className: "practice-review-q", text: loc(q.q) }),
+        el("p", {}, el("span", { className: "badge " + (ok ? "tone-lime" : "tone-coral"), text: t(ok ? "Верно" : given === undefined ? "Нет ответа" : "Неверно") }),
+          " ", el("span", { text: given === undefined ? "" : t("Ваш ответ: {a}", { a: "ABCD"[given] + ") " + loc(q.options[given]) }) })),
+        el("p", { text: t("Правильный ответ: {a}", { a: "ABCD"[q.answer] + ") " + loc(q.options[q.answer]) }) }),
+        el("p", { className: "practice-note", text: loc(q.why) }));
+      list.append(item);
+    }
+  }
+  review.append(list);
+
+  const again = el("button", { type: "button", className: "button button-primary" },
+    el("span", { className: "icon", text: "replay", ariaHidden: "true" }), el("span", { text: t("Пройти ещё раз") }));
+  again.dataset.action = "practice-start";
+  again.dataset.test = test.id;
+  const back = el("button", { type: "button", className: "button button-secondary" },
+    el("span", { className: "icon", text: "arrow_back", ariaHidden: "true" }), el("span", { text: t("Все тесты") }));
+  back.dataset.action = "practice-exit";
+  $("#practice-result").replaceChildren(summary, breakdown, review, el("div", { className: "actions" }, again, back));
+}
+
+function renderTests() {
+  const test = practice && Practice.findTest(practice.testId);
+  $("#practice-list").hidden = !!test;
+  $("#practice-runner").hidden = !test || !!practice.result;
+  $("#practice-result").hidden = !test || !practice.result;
+  $("#tests .page-heading").hidden = !!test;
+  if (!test || practice.result) $("#practice-runner").replaceChildren();
+  if (!test) $("#practice-result").replaceChildren();
+  if (!test) {
+    renderPracticeList();
+    if (practiceFocus) {
+      const focus = practiceFocus;
+      practiceFocus = "";
+      requestAnimationFrame(() => {
+        const card = $("#practice-card-" + focus);
+        card?.scrollIntoView({ block: "start" });
+        card?.querySelector('[data-action="practice-start"]')?.focus({ preventScroll: true });
+      });
+    }
+  } else if (practice.result) renderPracticeResult(test);
+  else renderPracticeRunner(test);
+}
+
 /* ---------- проверка ---------- */
 function addFact(list, term, value) {
   const row = document.createElement("div");
@@ -835,7 +1076,7 @@ function render() {
   }
   for (const screen of $$(".screen", main)) screen.hidden = screen.id !== route;
   const renderScreen = { home: renderHome, catalog: renderCatalog, profile: renderProfile, check: renderCheck,
-    plan: renderPlan, compare: renderComparison, saved: renderSaved, advisor: renderAdvisor, courses: renderCourses };
+    plan: renderPlan, compare: renderComparison, saved: renderSaved, advisor: renderAdvisor, courses: renderCourses, tests: renderTests };
   renderScreen[route]?.();
   if (lastRoute && lastRoute !== route) {
     window.scrollTo(0, 0);
@@ -890,6 +1131,15 @@ main.addEventListener("click", (event) => {
     if (save()) announce(t("Достижение удалено"));
     renderAchievements();
     $("#achievement-form").elements.title.focus();
+  } else if (action === "open-practice") {
+    practiceFocus = target.dataset.test || "";
+  } else if (action === "practice-start") {
+    startPractice(target.dataset.test);
+  } else if (action === "practice-exit") {
+    const focus = practice?.testId || "";
+    stopPractice();
+    practiceFocus = focus;
+    renderTests();
   } else if (action === "course-draft-open") {
     openCourseDraft();
   } else if (action === "course-draft-close") {
@@ -954,6 +1204,7 @@ main.addEventListener("submit", (event) => {
     renderCourses();
     return;
   }
+  if (event.target.id === "practice-form") { event.preventDefault(); finishPractice(); return; }
   if (event.target.id === "catalog-filters") { event.preventDefault(); renderCatalog(); return; }
   if (event.target.matches("[data-personal-deadline]")) {
     event.preventDefault();
@@ -989,7 +1240,10 @@ main.addEventListener("reset", (event) => {
 
 main.addEventListener("change", (event) => {
   const target = event.target;
-  if (target.closest("#advisor-filters")) {
+  if (target.closest("#practice-form") && practice && !practice.result) {
+    practice.answers[target.name] = Number(target.value);
+    updatePracticeProgress();
+  } else if (target.closest("#advisor-filters")) {
     renderAdvisor();
   } else if (target.closest("#catalog-filters")) {
     if (target.name === "category") $("#catalog-region").value = "";
