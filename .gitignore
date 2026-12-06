@@ -1,0 +1,5 @@
+# Backend (BE-1): runtime data and local secrets are never committed
+backend/storage/
+backend/config.local.php
+.env
+*.sqlite
