@@ -43,7 +43,7 @@
         <div class="hero-copy">
           <h1 id="catalog-title" tabindex="-1">Поступление<br>шаг за шагом</h1>
           <p>Выберите учебное заведение, проверьте требования и составьте личный план.</p>
-          <a class="button button-light" href="#catalog-search">Найти программу <span aria-hidden="true">↘</span></a>
+          <a class="button button-light" href="#catalog-search">Найти программу</a>
         </div>
         <div class="hero-image" aria-hidden="true"></div>
       </div>
@@ -176,6 +176,7 @@
           </label>
           <details class="sources">
             <summary>Источники</summary>
+            <p id="program-sources-empty">Нужно уточнить</p>
             <ul id="program-sources"></ul>
           </details>
         </article>
@@ -201,6 +202,10 @@
         <a class="button button-primary" href="#catalog">Выбрать программу</a>
       </div>
       <div id="plan-content" class="content-stack" hidden>
+        <label class="field plan-select" for="active-plan" hidden>
+          <span>План поступления</span>
+          <select id="active-plan" name="plan"></select>
+        </label>
         <article class="plan-summary">
           <div>
             <p class="eyebrow" data-bind="admission-cycle"></p>
@@ -255,6 +260,14 @@
         <a class="card-link" href="#check" data-action="open-institution">Подробнее <span aria-hidden="true">→</span></a>
       </div>
     </article>
+  </template>
+  <template id="source-template">
+    <li>
+      <span data-bind="source-label"></span>
+      <a class="source-link" data-bind="source-link" hidden></a>
+      <span data-bind="source-year"></span>
+      <span class="badge" data-bind="source-confidence"></span>
+    </li>
   </template>
   <template id="requirement-template">
     <li class="item-row" data-status="unknown">
