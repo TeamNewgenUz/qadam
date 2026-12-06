@@ -22,9 +22,10 @@ final class AiModuleTest extends TestCase
 
     public function setUp(): void
     {
-        foreach (['OPENAI_API_KEY', 'XAI_API_KEY'] as $env) {
+        foreach (['OPENAI_API_KEY', 'GROQ_API_KEY', 'OPENAI_MODEL', 'GROQ_MODEL', 'AI_PROVIDER'] as $env) {
             putenv($env);
         }
+        \Qadam\Core\Env::override([]);      // a developer's real .env must not change these tests
         $this->sent = [];
         $this->replies = [];
         Providers::useTransport(function (string $url, array $headers, string $body, int $timeout): array {
@@ -44,11 +45,55 @@ final class AiModuleTest extends TestCase
     public function tearDown(): void
     {
         Providers::useTransport(null);
+        \Qadam\Core\Env::override(null);
     }
 
-    private function keys(?string $openai = self::KEY, ?string $grok = null): void
+    public function testDotEnvConfiguresProvidersModelsAndDefault(): void
     {
-        Config::override(['ai.openai.key' => $openai, 'ai.grok.key' => $grok]);
+        $this->keys(null, null);
+        \Qadam\Core\Env::override(\Qadam\Core\Env::parse(
+            "# Qadam\nexport AI_PROVIDER=groq\nOPENAI_API_KEY=\"sk-from-dotenv\"\nGROQ_API_KEY='gsk-from-dotenv' # comment\nGROQ_MODEL=llama-custom\n"
+        ));
+        $status = $this->call('GET', '/api/ai/status');
+        $data = $status->body()['data'];
+        $this->assertSame('groq', $data['defaultProvider'], 'AI_PROVIDER');
+        $this->assertSame([true, true], array_column($data['providers'], 'configured'));
+        $this->assertSame(['gpt-4.1-mini', 'llama-custom'], array_column($data['providers'], 'model'), 'GROQ_MODEL, OpenAI default');
+        $this->assertFalse(str_contains($status->encode(), 'from-dotenv'), 'keys never in a response');
+        $this->answer('ok');
+        $this->call('POST', '/api/ai/chat', ['messages' => [['role' => 'user', 'content' => 'x']]]);
+        $this->assertSame('Bearer gsk-from-dotenv', $this->sent[0]['headers']['Authorization']);
+        $this->assertSame('llama-custom', $this->sent[0]['body']['model']);
+        // config.local.php still wins over .env; a real environment variable wins over the file
+        Config::override(['ai.openai.model' => 'gpt-local', 'ai.default' => 'openai']);
+        putenv('OPENAI_API_KEY=sk-real-env');
+        try {
+            $this->answer('ok');
+            $this->call('POST', '/api/ai/chat', ['messages' => [['role' => 'user', 'content' => 'x']]]);
+            $this->assertSame(['Bearer sk-real-env', 'gpt-local'], [$this->sent[1]['headers']['Authorization'], $this->sent[1]['body']['model']]);
+        } finally {
+            putenv('OPENAI_API_KEY');
+        }
+    }
+
+    public function testDotEnvParser(): void
+    {
+        $parsed = \Qadam\Core\Env::parse(implode("\n", [
+            '# comment', '', 'A=plain', 'export B=exported', 'C="double # not a comment\\nnext"', "D='single \\n literal'",
+            'E=value # trailing comment', 'F=', '  G = spaced  ', 'not a line', '1BAD=x', 'H=a=b', "I=\"q\\\"uote\"",
+        ]));
+        $this->assertSame([
+            'A' => 'plain', 'B' => 'exported', 'C' => "double # not a comment\nnext", 'D' => 'single \\n literal',
+            'E' => 'value', 'F' => '', 'G' => 'spaced', 'H' => 'a=b', 'I' => 'q"uote',
+        ], $parsed);
+        $this->assertSame([], \Qadam\Core\Env::parseFile(sys_get_temp_dir() . '/qadam-no-such-env-file'));
+        $this->assertSame('deny', \Qadam\Core\DevRouter::decide('/.env', dirname(__DIR__, 3))[0], '.env is never served');
+        $this->assertSame('deny', \Qadam\Core\DevRouter::decide('/.env.example', dirname(__DIR__, 3))[0]);
+    }
+
+    private function keys(?string $openai = self::KEY, ?string $groq = null): void
+    {
+        Config::override(['ai.openai.key' => $openai, 'ai.groq.key' => $groq]);
     }
 
     private function answer(string|array $content, int $status = 200): void
@@ -75,7 +120,7 @@ final class AiModuleTest extends TestCase
         $data = $this->call('GET', '/api/ai/status')->body()['data'];
         $this->assertFalse($data['enabled']);
         $this->assertNull($data['defaultProvider']);
-        $this->assertSame(['openai', 'grok'], array_column($data['providers'], 'id'));
+        $this->assertSame(['openai', 'groq'], array_column($data['providers'], 'id'));
         $this->assertSame([false, false], array_column($data['providers'], 'configured'));
         $this->assertSame(['perHour' => 10, 'signedIn' => false], $data['limits']);
         $this->assertError(503, 'ai_unavailable', $this->call('POST', '/api/ai/chat', ['messages' => [['role' => 'user', 'content' => 'Привет']]]));
@@ -84,10 +129,10 @@ final class AiModuleTest extends TestCase
 
     public function testDefaultFallsBackToTheConfiguredProvider(): void
     {
-        $this->keys(null, 'xai-test');
+        $this->keys(null, 'gsk-test');
         $res = $this->call('GET', '/api/ai/status');
-        $this->assertSame('grok', $res->body()['data']['defaultProvider']);
-        $this->assertFalse(str_contains($res->encode(), 'xai-test'), 'key never in a response');
+        $this->assertSame('groq', $res->body()['data']['defaultProvider']);
+        $this->assertFalse(str_contains($res->encode(), 'gsk-test'), 'key never in a response');
         $this->assertError(503, 'ai_unavailable', $this->call('POST', '/api/ai/chat', ['provider' => 'openai', 'messages' => [['role' => 'user', 'content' => 'x']]]));
         $this->assertError(422, 'validation_failed', $this->call('POST', '/api/ai/chat', ['provider' => 'claude', 'messages' => [['role' => 'user', 'content' => 'x']]]));
     }
@@ -95,16 +140,16 @@ final class AiModuleTest extends TestCase
     public function testEnvironmentKeysAreUsed(): void
     {
         $this->keys(null, null);
-        putenv('XAI_API_KEY=xai-from-env');
+        putenv('GROQ_API_KEY=gsk-from-env');
         try {
             $this->assertTrue($this->call('GET', '/api/ai/status')->body()['data']['enabled']);
             $this->answer('Ответ');
             $this->assertSame(200, $this->call('POST', '/api/ai/chat', ['messages' => [['role' => 'user', 'content' => 'x']]])->status());
-            $this->assertSame('https://api.x.ai/v1/chat/completions', $this->sent[0]['url']);
-            $this->assertSame('Bearer xai-from-env', $this->sent[0]['headers']['Authorization']);
-            $this->assertSame('grok-3-mini', $this->sent[0]['body']['model']);
+            $this->assertSame('https://api.groq.com/openai/v1/chat/completions', $this->sent[0]['url']);
+            $this->assertSame('Bearer gsk-from-env', $this->sent[0]['headers']['Authorization']);
+            $this->assertSame('llama-3.3-70b-versatile', $this->sent[0]['body']['model']);
         } finally {
-            putenv('XAI_API_KEY');
+            putenv('GROQ_API_KEY');
         }
     }
 

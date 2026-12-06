@@ -1,21 +1,20 @@
-# ИИ-помощник Qadam (OpenAI и Grok)
+# ИИ-помощник Qadam (OpenAI и Groq)
 
 Контракт: [`docs/07_AI_CONTRACT.md`](../../docs/07_AI_CONTRACT.md). Код: `backend/src/Ai/` (провайдеры, промпты, проверка ответов, маршруты), `backend/src/Practice/` (результаты тестов и аналитика), `migrations/004_practice.sql`.
 
 ## Включение
 
-Ключи хранятся только на сервере. Создайте `backend/config.local.php` (он в `.gitignore`):
+Ключи хранятся только на сервере, в файле `.env` в корне репозитория (он в `.gitignore`, dev-сервер его не отдаёт):
 
-```php
-<?php return [
-  'ai.default' => 'openai',                         // или 'grok'
-  'ai.openai.key' => 'sk-…',
-  'ai.grok.key'   => 'xai-…',
-  // 'ai.openai.model' => 'gpt-4.1-mini', 'ai.grok.model' => 'grok-3-mini',   // по желанию
-];
+```bash
+cp .env.example .env
+# вписать ключ хотя бы одного провайдера:
+#   OPENAI_API_KEY=sk-…        (https://platform.openai.com/api-keys)
+#   GROQ_API_KEY=gsk_…         (https://console.groq.com/keys)
+# по желанию: AI_PROVIDER=groq, OPENAI_MODEL=…, GROQ_MODEL=…
 ```
 
-Или переменные окружения `OPENAI_API_KEY`, `XAI_API_KEY`. Достаточно одного провайдера. Затем `php backend/bin/migrate.php` (таблица `practice_results`) и запуск сервера как обычно. Проверка: `curl -s http://127.0.0.1:8080/api/ai/status` → `enabled: true`.
+Настоящая переменная окружения сильнее `.env`; `backend/config.local.php` (`ai.openai.key`, `ai.groq.key`, `ai.*.model`, `ai.default`) сильнее всего. Затем `php backend/bin/migrate.php` (таблица `practice_results`) и запуск сервера как обычно. Проверка: `curl -s http://127.0.0.1:8080/api/ai/status` → `enabled: true`.
 
 ## Что делает
 
@@ -29,7 +28,7 @@
 
 ## Безопасность и расходы
 
-- Ключ уходит только в заголовке `Authorization` к `api.openai.com` / `api.x.ai` (только HTTPS, без редиректов, таймаут 30 с). В ответы и логи не попадает. Текст ошибки провайдера пишется в `backend/storage/logs/app.log`, клиент получает общее `ai_upstream_error`.
+- Ключ уходит только в заголовке `Authorization` к `api.openai.com` / `api.groq.com` (только HTTPS, без редиректов, таймаут 30 с). В ответы и логи не попадает. Текст ошибки провайдера пишется в `backend/storage/logs/app.log`, клиент получает общее `ai_upstream_error`.
 - Лимит: 10 запросов к ИИ в час с одного IP без входа, 60 — для аккаунта (`ai.rate.anon`, `ai.rate.user`). Некорректные запросы не тратят лимит и не доходят до провайдера.
 - Роли `system` от клиента не принимаются; системный промпт задаёт сервер.
 - Ответ модели — подсказка. Интерфейс выводит его как текст и показывает предупреждение.

@@ -13,10 +13,11 @@ return [
     'auth.password_min' => 10,
     'auth.login_max_attempts' => 5,
     'auth.login_window' => 15 * 60,                           // seconds
-    // AI (docs/07_AI_CONTRACT.md). Keys only in config.local.php or env OPENAI_API_KEY / XAI_API_KEY — never here.
-    'ai.default' => 'openai',                                 // 'openai' | 'grok'
-    'ai.openai.model' => 'gpt-4.1-mini',
-    'ai.grok.model' => 'grok-3-mini',
+    // AI (docs/07_AI_CONTRACT.md). Keys go in the repository-root .env (see .env.example) or config.local.php — never here.
+    // Unset (null) here = taken from .env / environment: AI_PROVIDER, OPENAI_MODEL, GROQ_MODEL (defaults gpt-4.1-mini, llama-3.3-70b-versatile).
+    'ai.default' => null,                                     // 'openai' | 'groq'
+    'ai.openai.model' => null,
+    'ai.groq.model' => null,
     'ai.timeout' => 30,                                       // seconds per provider call
     'ai.rate.anon' => 10,                                     // AI calls per hour per IP
     'ai.rate.user' => 60,                                     // AI calls per hour per account

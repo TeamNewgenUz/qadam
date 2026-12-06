@@ -4,17 +4,19 @@ declare(strict_types=1);
 namespace Qadam\Ai;
 
 use Qadam\Core\Config;
+use Qadam\Core\Env;
 use Qadam\Core\HttpException;
 
 /**
- * The configured providers (docs/07 §4). Keys come from backend/config.local.php (`ai.openai.key`, `ai.grok.key`)
- * or the environment (OPENAI_API_KEY, XAI_API_KEY); they never leave the server.
+ * The configured providers (docs/07 §4). Keys: backend/config.local.php (`ai.openai.key`, `ai.groq.key`), else the
+ * environment or the repository-root `.env` (OPENAI_API_KEY, GROQ_API_KEY). Models: `ai.*.model`, else OPENAI_MODEL /
+ * GROQ_MODEL. Default provider: `ai.default`, else AI_PROVIDER. Keys never leave the server.
  */
 final class Providers
 {
     public const DEFINITIONS = [
-        'openai' => ['label' => 'OpenAI', 'url' => 'https://api.openai.com/v1/chat/completions', 'env' => 'OPENAI_API_KEY', 'model' => 'gpt-4.1-mini'],
-        'grok' => ['label' => 'Grok (xAI)', 'url' => 'https://api.x.ai/v1/chat/completions', 'env' => 'XAI_API_KEY', 'model' => 'grok-3-mini'],
+        'openai' => ['label' => 'OpenAI', 'url' => 'https://api.openai.com/v1/chat/completions', 'env' => 'OPENAI_API_KEY', 'modelEnv' => 'OPENAI_MODEL', 'model' => 'gpt-4.1-mini'],
+        'groq' => ['label' => 'Groq', 'url' => 'https://api.groq.com/openai/v1/chat/completions', 'env' => 'GROQ_API_KEY', 'modelEnv' => 'GROQ_MODEL', 'model' => 'llama-3.3-70b-versatile'],
     ];
 
     /** @var callable|null tests: fake HTTP transport for every provider */
@@ -33,12 +35,15 @@ final class Providers
         }
         $key = Config::get("ai.$id.key");
         if (!is_string($key) || $key === '') {
-            $env = getenv($def['env']);
-            $key = is_string($env) && $env !== '' ? $env : null;
+            $key = Env::get($def['env']);
+        }
+        $model = Config::get("ai.$id.model");
+        if (!is_string($model) || $model === '') {
+            $model = Env::get($def['modelEnv']) ?? $def['model'];
         }
         return new Provider(
             $id, $def['label'], (string)Config::get("ai.$id.url", $def['url']), $key,
-            (string)Config::get("ai.$id.model", $def['model']), self::$transport, (int)Config::get('ai.timeout', 30),
+            $model, self::$transport, (int)Config::get('ai.timeout', 30),
         );
     }
 
@@ -56,7 +61,7 @@ final class Providers
     public static function defaultId(): ?string
     {
         $all = self::all();
-        $preferred = Config::get('ai.default', 'openai');
+        $preferred = Config::get('ai.default') ?? Env::get('AI_PROVIDER') ?? 'openai';
         if (is_string($preferred) && isset($all[$preferred]) && $all[$preferred]->configured()) {
             return $preferred;
         }
@@ -79,7 +84,7 @@ final class Providers
         } else {
             $id = self::defaultId();
             if ($id === null) {
-                throw AiException::make('ai_unavailable', 'ИИ не настроен на сервере: нет ключа OpenAI или Grok.', 503);
+                throw AiException::make('ai_unavailable', 'ИИ не настроен на сервере: нет ключа OpenAI или Groq.', 503);
             }
             $provider = self::get($id);
         }
