@@ -18,10 +18,10 @@ Sen BE-1 (backend core + auth + integrator, PHP). Repo: https://github.com/baxro
 8. **Yakun:** `php -l` hamma `.php` da toza, `php backend/tests/run.php` yashil, `node --test backend/tests/Plans/ tests/` yashil → `backend/integration` ni push qiling va **qoralama PR** `backend/integration` → `main` (qo'lda; `gh` bo'lmasa PR matnini `tasks/status/BE-1.md` ga yozing): nima ishlaydi, buyruqlar, cheklovlar, §8 natijalari. Frontend'ga ulash (`app.js`) — AI-3 ishi: PR matnida `backend/docs/plans.md` «AI-3 uchun» bo'limiga havola bering.
 
 ## Topshirish ro'yxati
-- [ ] `php backend/tests/run.php` to'liq yashil (AppTest tuzatilgan)
-- [ ] `backend/integration` yig'ildi (core + catalog + plans), `logo-animatsiya/` tarixi kirmagan
-- [ ] `/api/health` → `catalog.loaded` haqiqiy
-- [ ] §8 jadvali `backend/README.md` da, hammasi ✔
-- [ ] `backend/bin/smoke.php` ishlaydi (toza bazada exit 0)
-- [ ] Xavfsizlik bandlari (6) tekshirildi va testlangan
-- [ ] Qoralama PR matni tayyor; `tasks/status/BE-1.md` yangilandi
+- [x] `php backend/tests/run.php` to'liq yashil (AppTest tuzatilgan)
+- [x] `backend/integration` yig'ildi (core + catalog + plans), `logo-animatsiya/` tarixi kirmagan
+- [x] `/api/health` → `catalog.loaded` haqiqiy
+- [x] §8 jadvali `backend/README.md` da, hammasi ✔
+- [x] `backend/bin/smoke.php` ishlaydi (toza bazada exit 0)
+- [x] Xavfsizlik bandlari (6) tekshirildi va testlangan
+- [x] Qoralama PR matni tayyor; `tasks/status/BE-1.md` yangilandi

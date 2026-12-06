@@ -19,12 +19,12 @@ Sen BE-2 (backend katalog, PHP). Repo: https://github.com/baxromovsalohiddin/qad
 9. **Yakun:** `php backend/tests/Catalog/run.php`, `php backend/tests/run.php`, `php -l` yashil; `tasks/status/BE-2.md` yangilang. `backend/integration` chiqqach (BE-1 yig'adi) toza klon'da qayta tekshirib, natijani status faylga yozing.
 
 ## Topshirish ro'yxati
-- [ ] Noma'lum sikl rad etiladi (repository + HTTP)
-- [ ] Filtr paritet fixture (≥ 25 so'rov) bilan yashil
-- [ ] 259 dastur × `2027/2028` paritet
-- [ ] `view=summary|full` + hujjat + test (hajm ≥ 5× kichik)
-- [ ] Sahifalash chegaralari testlangan
-- [ ] Demo paritet
-- [ ] Qayta import foydalanuvchi rejalarini buzmaydi (test)
-- [ ] `isLoaded()` holatlari testlangan
-- [ ] `tasks/status/BE-2.md` yangilandi
+- [x] Noma'lum sikl rad etiladi (repository + HTTP)
+- [x] Filtr paritet fixture (≥ 25 so'rov) bilan yashil
+- [x] 259 dastur × `2027/2028` paritet
+- [x] `view=summary|full` + hujjat + test (hajm ≥ 5× kichik)
+- [x] Sahifalash chegaralari testlangan
+- [x] Demo paritet
+- [x] Qayta import foydalanuvchi rejalarini buzmaydi (test)
+- [x] `isLoaded()` holatlari testlangan
+- [x] `tasks/status/BE-2.md` yangilandi
