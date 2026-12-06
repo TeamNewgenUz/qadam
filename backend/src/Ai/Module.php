@@ -13,7 +13,7 @@ use Qadam\Core\Response;
 use Qadam\Practice\Analytics;
 
 /**
- * /api/ai/*: admission assistant chat, AI practice tests and AI analysis over OpenAI or Grok (docs/07_AI_CONTRACT.md).
+ * /api/ai/*: admission assistant chat, AI practice tests and AI analysis over OpenAI or Groq (docs/07_AI_CONTRACT.md).
  * Open to anonymous visitors with a per-IP limit; signed-in users get a larger per-account limit.
  */
 final class Module implements ModuleContract

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Qadam\Ai;
 
 /**
- * One chat model behind an OpenAI-compatible Chat Completions endpoint (OpenAI, xAI Grok).
+ * One chat model behind an OpenAI-compatible Chat Completions endpoint (OpenAI, Groq).
  * The HTTP transport is injectable so tests never call the network.
  */
 final class Provider

@@ -104,9 +104,9 @@ Qadam\Auth\Auth::require(Request $r): array            // user or 401 unauthoriz
 
 `Qadam\Catalog\Module` and `Qadam\Plans\Module` are registered automatically by `App::modules()` when the classes exist. CSRF and the signed-in user are handled before your handler runs.
 
-## AI assistant (OpenAI / Grok)
+## AI assistant (OpenAI / Groq)
 
-Optional: set `ai.openai.key` and/or `ai.grok.key` in `backend/config.local.php` (or `OPENAI_API_KEY` / `XAI_API_KEY`). Without a key `/api/ai/status` reports `enabled:false` and the site hides AI features. Details: [`docs/ai.md`](docs/ai.md), contract [`docs/07_AI_CONTRACT.md`](../docs/07_AI_CONTRACT.md).
+Optional: `cp .env.example .env` in the repository root and set `OPENAI_API_KEY` and/or `GROQ_API_KEY` (also `AI_PROVIDER`, `OPENAI_MODEL`, `GROQ_MODEL`). `.env` is gitignored and never served; `config.local.php` (`ai.openai.key`, `ai.groq.key`) overrides it. Without a key `/api/ai/status` reports `enabled:false` and the site hides AI features. Details: [`docs/ai.md`](docs/ai.md), contract [`docs/07_AI_CONTRACT.md`](../docs/07_AI_CONTRACT.md).
 
 ## Acceptance check (docs/06 §8)
 

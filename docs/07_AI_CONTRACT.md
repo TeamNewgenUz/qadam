@@ -4,8 +4,8 @@ Branch: `feat/ai-assistant` (bazasi `main` + `feat/practice-tests`). Backend —
 
 ## 0. Tamoyillar
 - **AI ixtiyoriy.** Statik saytda (Vercel, backend yo'q) AI tugmalari o'rniga tushuntirish chiqadi: «ИИ-помощник работает, когда сайт запущен с сервером». **Analitika esa har doim ishlaydi** — brauzerdagi natijalardan (AI'siz, aniq hisob).
-- **Kalitlar faqat serverda**: `backend/config.local.php` yoki muhit o'zgaruvchilari `OPENAI_API_KEY`, `XAI_API_KEY`. Frontend kalitni hech qachon ko'rmaydi va yubormaydi.
-- **Provayderlar:** `openai` (OpenAI Chat Completions) va `grok` (xAI, OpenAI bilan mos API). Foydalanuvchi UI da tanlaydi; tanlanmasa — server standarti.
+- **Kalitlar faqat serverda**: `backend/config.local.php` yoki muhit o'zgaruvchilari `OPENAI_API_KEY`, `GROQ_API_KEY`. Frontend kalitni hech qachon ko'rmaydi va yubormaydi.
+- **Provayderlar:** `openai` (OpenAI Chat Completions) va `groq` (Groq, OpenAI bilan mos API). Foydalanuvchi UI da tanlaydi; tanlanmasa — server standarti.
 - **Ishonchlilik:** AI javobi — maslahat. Kvota, muddat, talablar faqat katalogdan (server kontekstga qo'shadi); AI ularni o'ylab topmasligi tizim ko'rsatmasida yozilgan. UI har AI javobi ostida: «Ответ ИИ может содержать ошибки. Сверяйтесь с официальными источниками.»
 - AI matni faqat `textContent` bilan chiqariladi (HTML/Markdown render qilinmaydi; qator ko'chishi `white-space: pre-wrap`).
 
@@ -16,7 +16,7 @@ Muvaffaqiyat `{"data":…}`, xato `{"error":{"code","message","details"?}}` (`do
 ```json
 {"data":{"enabled":true,"defaultProvider":"openai",
   "providers":[{"id":"openai","label":"OpenAI","model":"gpt-4.1-mini","configured":true},
-               {"id":"grok","label":"Grok (xAI)","model":"grok-3-mini","configured":false}],
+               {"id":"groq","label":"Groq","model":"llama-3.3-70b-versatile","configured":false}],
   "limits":{"perHour":10,"signedIn":false}}}
 ```
 `enabled=false` — hech bir provayder sozlanmagan (UI AI tugmalarini o'chiradi, sababini ko'rsatadi).
@@ -65,12 +65,13 @@ Kirish: natijalar ro'yxati. Chiqish:
 | Limit (soatiga: anonim 10, kirgan 60 — `ai.rate.anon`, `ai.rate.user`) | 429 `rate_limited` + `Retry-After` |
 | Kirish noto'g'ri | 422 `validation_failed` (`details.fields`) |
 
-## 4. Sozlash (`backend/config.local.php`)
-```php
-<?php return [
-  'ai.default' => 'openai',                       // yoki 'grok'
-  'ai.openai.key' => 'sk-…',  'ai.openai.model' => 'gpt-4.1-mini',
-  'ai.grok.key'   => 'xai-…', 'ai.grok.model'   => 'grok-3-mini',
-];
+## 4. Sozlash (`.env`)
+Loyiha ildizida `.env` (gitignore'da, dev-router uni bermaydi; namuna — `.env.example`):
+```bash
+AI_PROVIDER=openai                 # yoki groq
+OPENAI_API_KEY=sk-…
+OPENAI_MODEL=gpt-4.1-mini
+GROQ_API_KEY=gsk_…
+GROQ_MODEL=llama-3.3-70b-versatile
 ```
-Kalit bo'lmasa muhitdan o'qiladi: `OPENAI_API_KEY`, `XAI_API_KEY`. Model nomlari — sozlanadigan standartlar; provayder yangi model chiqarsa faqat konfiguratsiya o'zgaradi.
+Bitta provayder yetarli. Haqiqiy muhit o'zgaruvchisi `.env` dan ustun; `backend/config.local.php` (`ai.openai.key`, `ai.groq.key`, `ai.*.model`, `ai.default`) hammasidan ustun. Model nomlari — sozlanadigan standartlar.
