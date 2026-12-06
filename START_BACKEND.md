@@ -26,3 +26,9 @@ So'ng AI ga o'z fayli (`tasks/BE-N_*.md`) dagi «Ishga tushirish prompti» ni be
 - Boshqaning faylini tahrirlamang — kerak o'zgarishni `tasks/status/BE-N.md` ga (egasiga) yozing. `PLAN.md`/`LOG.md` — faqat AI-3.
 - Sirlar commit qilinmaydi; `php -l` va `php backend/tests/run.php` yashil bo'lmasa PR ochilmaydi.
 - Frontend fayllari (`index.html`, `style.css`, `app.js`, `data.js`, `logic.js`) — backend AI'lar uchun **faqat o'qish**.
+
+## Keyingi topshiriqlar (2026-12-06)
+- **BE-1** → [`tasks/BE-1_FOLLOWUP.md`](tasks/BE-1_FOLLOWUP.md): qizil testni tuzatish, `backend/integration` yig'ish, health, §8 qabul, smoke skript, xavfsizlik o'tishi, qoralama PR.
+- **BE-2** → [`tasks/BE-2_FOLLOWUP.md`](tasks/BE-2_FOLLOWUP.md): noma'lum sikl, filtr/sikl paritet fixture'lari, `view=summary|full`, sahifalash chegaralari, demo paritet, qayta import xavfsizligi.
+- **BE-3**: tayyor (`feat/be-plans`); BE-1 integratsiyasini kutadi va `Plans\Module` ni integratsiya branchida qayta tekshiradi.
+- Hamma uchun: **`git add -A` yo'q** — bir papkada bir nechta sessiya ishlaydi; fayllarni nomma-nom qo'shing.
