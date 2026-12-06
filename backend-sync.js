@@ -28,7 +28,7 @@
     var status = err && typeof err.status === 'number' ? err.status : 0;
     var code = err && err.code ? String(err.code) : '';
     var message = err && typeof err.message === 'string' && err.message ? err.message : '';
-    if (status === 401) return { kind: 'auth', status: 401, code: code, message: MSG_AUTH, fields: null };
+    if (status === 401) return { kind: 'auth', status: 401, code: code, message: MSG_AUTH, serverMessage: message, fields: null };
     if (status === 422) {
       var fields = err.details && typeof err.details === 'object' ? (err.details.fields || err.details) : null;
       return { kind: 'validation', status: 422, code: code, message: message || 'Проверьте введённые данные.', fields: fields };

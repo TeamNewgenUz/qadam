@@ -47,7 +47,9 @@ test("deadlineKind: server deadline.state -> UI deadlineKind (plans.md)", () => 
 });
 
 test("errorInfo: 401 / 422 / tarmoq / boshqa", () => {
-  assert.equal(Sync.errorInfo(err(401, "unauthorized", "x")).kind, "auth");
+  const a = Sync.errorInfo(err(401, "unauthorized", "Неверный email или пароль."));
+  assert.equal(a.kind, "auth");
+  assert.equal(a.serverMessage, "Неверный email или пароль.");   // kirish oynasida server xabari ko'rsatiladi
   const v = Sync.errorInfo(err(422, "validation_failed", "Неверное значение", { fields: { grade: "invalid" } }));
   assert.equal(v.kind, "validation");
   assert.equal(v.message, "Неверное значение");

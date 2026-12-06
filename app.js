@@ -1166,7 +1166,8 @@ function updateAccountUi() {
   button.title = !Backend.isOnline() ? t("Сервер недоступен: данные хранятся в этом браузере")
     : user ? t("Данные синхронизируются с аккаунтом") : t("Войдите, чтобы сохранять данные на сервере");
   const dialog = $("#account-dialog");
-  if (dialog && dialog.open && !dialog.querySelector("form input:focus")) renderAccountDialog();
+  // Открытую форму входа не перерисовываем (иначе пропадёт ошибка и введённые данные).
+  if (dialog && dialog.open && !dialog.querySelector("#account-form")) renderAccountDialog();
 }
 
 function renderAccountDialog(errorMessage = "") {
@@ -1181,7 +1182,7 @@ function renderAccountDialog(errorMessage = "") {
   if (!Backend.isOnline()) {
     const retry = el("button", { type: "button", className: "button button-primary", text: t("Повторить подключение") });
     retry.addEventListener("click", async () => { retry.disabled = true; await initBackend(); renderAccountDialog(); });
-    parts.push(el("p", { text: t("Сервер недоступен. Приложение работает в этом браузере: данные сохраняются локально.") }), retry);
+    parts.push(el("p", { text: t("Сервер недоступен. Приложение работает в этом браузере: данные сохраняются локально.") }), retry, error);
   } else if (user) {
     const out = el("button", { type: "button", className: "button button-secondary", text: t("Выйти") });
     out.addEventListener("click", async () => {
@@ -1211,9 +1212,10 @@ function renderAccountDialog(errorMessage = "") {
         ? await Backend.signUp(email.value.trim(), password.value, name.value.trim() || null)
         : await Backend.signIn(email.value.trim(), password.value);
       if (!res.ok) {
-        error.textContent = t(res.info.message);
-        error.hidden = false;
+        const message = res.info.serverMessage || t(res.info.message);
         updateAccountUi();
+        if (Backend.isOnline()) { error.textContent = message; error.hidden = false; }   // форма остаётся, ошибка видна
+        else renderAccountDialog(message);                                               // сервер пропал: показать экран «нет связи»
         return;
       }
       dialog.close();
