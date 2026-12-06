@@ -165,6 +165,8 @@ T::ok($empty['progress']['total'] === 0 && str_contains($empty['progress']['mess
 
 require __DIR__ . '/api_tests.php';
 run_api_tests($fx);
+require __DIR__ . '/catalog_integration.php';
+run_catalog_integration();
 
 echo "\n";
 foreach (T::$failures as $f) { echo "✖ $f\n"; }

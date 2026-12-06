@@ -13,6 +13,9 @@ namespace Qadam\Plans;
  */
 final class Api
 {
+    /** Katalog sikllari (data.js: CYCLE_DATA, CYCLE_NEXT). Boshqa sikl uchun reja/tekshiruv yo'q. */
+    public const CYCLES = ['2026/2027', '2027/2028'];
+
     /** @var callable():string */
     private $clock;
     private ProfileRepository $profiles;
@@ -61,10 +64,10 @@ final class Api
             return self::err('validation_failed', 'Укажите programId.', 422, ['fields' => ['programId' => 'required']]);
         }
         $cycle = $body['cycle'] ?? null;
-        if ($cycle !== null && !is_string($cycle)) {
-            return self::err('validation_failed', 'Некорректный цикл.', 422, ['fields' => ['cycle' => 'invalid_value']]);
+        if ($cycle !== null && !in_array($cycle, self::CYCLES, true)) {
+            return self::err('validation_failed', 'Некорректный цикл набора.', 422, ['fields' => ['cycle' => 'invalid_value']]);
         }
-        $program = $this->catalog->findProgram($body['programId'], $cycle === '' ? null : $cycle);
+        $program = $this->catalog->findProgram($body['programId'], $cycle);
         if (!is_array($program)) {
             return self::err('not_found', 'Программа не найдена.', 404);
         }
@@ -116,7 +119,7 @@ final class Api
         $goal = $body['goal'] ?? null;
         $fields = [];
         if (!is_string($programId) || $programId === '') { $fields['programId'] = 'required'; }
-        if (!is_string($cycle) || $cycle === '') { $fields['cycle'] = 'invalid_value'; }
+        if (!in_array($cycle, self::CYCLES, true)) { $fields['cycle'] = 'invalid_value'; }
         if ($goal !== null && (!is_string($goal) || mb_strlen($goal) > 200)) { $fields['goal'] = 'invalid_value'; }
         if ($fields) {
             return self::err('validation_failed', 'Проверьте поля запроса.', 422, ['fields' => $fields]);

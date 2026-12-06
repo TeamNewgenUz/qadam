@@ -111,7 +111,8 @@ function run_api_tests(array $fx): void
     T::eq(422, $S($api->evaluate(null, ['programId' => 'AL-01:3910002', 'profile' => 'x'])), 'evaluate: profil obyekt emas -> 422');
     $r = $api->evaluate(null, ['programId' => 'AL-01:3910002', 'cycle' => '2027/2028', 'profile' => ['grade' => 'grade9']]);
     T::eq('unknown', array_column($D($r)['results'], 'status', 'id')['apply-portal'], 'evaluate: 2027/2028 varianti');
-    T::eq(404, $S($api->evaluate(null, ['programId' => 'AL-01:3910002', 'cycle' => '2099/2100'])), 'evaluate: noma’lum sikl -> 404');
+    T::eq(422, $S($api->evaluate(null, ['programId' => 'AL-01:3910002', 'cycle' => '2099/2100'])), 'evaluate: noma’lum sikl -> 422');
+    T::eq(422, $S($api->putPlan($u1, 'AL-01|AL-01:3910002|2099/2100', ['programId' => 'AL-01:3910002', 'cycle' => '2099/2100'])), 'plan PUT: noma’lum sikl -> 422');
 
     // --- rejalar ---
     T::eq(401, $S($api->listPlans(null)), 'plans: anonim -> 401');
