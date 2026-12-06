@@ -1,7 +1,8 @@
 /* Qadam · data.js (AI-2)
  * Katalog ma'lumoti: akademik_litseylar_uz.json -> normallashgan muassasa/dastur kartochkalari.
- * Brauzerda: window.QadamData. Node'da: require('./data.js').
- * Sof funksiyalar; DOM va localStorage'ga tegmaydi. Matnlar o'zbekcha (lotin).
+ * Brauzerda: window.QadamData + eski global nomlar (categories, institutions, profileFields — docs/05_CONTRACT_FREEZE.md).
+ * Node'da: require('./data.js'). DOM va localStorage'ga tegmaydi.
+ * Foydalanuvchiga ko'rinadigan matnlar RUS tilida (interfeys shunday); muassasa nomlari/fanlar asl (o'zbek) yozuvida.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -67,9 +68,11 @@
   }
 
   /**
-   * Dastur talablari. Sikl bo'yicha quriladi: arxiv sana (2026 oynasi) keyingi sikl uchun deadline bo'lmaydi.
+   * Dastur talablari (ID lar eski nomlar bilan mos: grade, school-record, photo, certificate).
+   * Sikl bo'yicha quriladi: arxiv sana (2026 oynasi) keyingi sikl uchun deadline bo'lmaydi.
    * kind: 'profile' (profil maydoni bilan tekshiriladi) | 'action' (harakat, profil maydoni yo'q) | 'info' (faqat ma'lumot).
-   * deadline: faqat shu siklga tegishli tasdiqlangan sana yoki null; archivedDeadlines — boshqa sikl sanalari.
+   * deadline: faqat SHU siklga tegishli tasdiqlangan sana yoki null; archivedDeadlines — boshqa sikl sanalari.
+   * scope: { cycles: ['*' | '2026/2027' ...], note } — qoida qaysi tsiklga tegishli.
    */
   function buildRequirements(raw, src, cycle) {
     var nr = (raw && raw.national_rules) || {};
@@ -78,64 +81,65 @@
     var win = parseWindow(app.window_2026);
     var examDates = exam.dates_2026 || null;
     var isDataCycle = cycle === CYCLE_DATA;
+    var maxL = isNum(app.max_lyceums) ? app.max_lyceums : 3;
     var reqs = [];
 
     reqs.push({
-      id: 'edu-grade9', kind: 'profile', label: '9-sinf bitiruvchisi bo‘lish',
-      field: 'education', accepted: ['grade9'], unclear: ['graduate'], optional: false,
-      appliesTo: { cycles: ['*'], note: 'VMQ-320 doimiy nizomi (2024): umumiy o‘rta ta’lim maktabining 9-sinf bitiruvchisi' },
+      id: 'grade', kind: 'profile', label: 'Окончить 9-й класс',
+      field: 'grade', accepted: ['grade9'], unclear: ['graduate'], optional: false,
+      scope: { cycles: ['*'], note: 'Постоянное положение ПКМ-320 (2024): выпускник 9 класса общеобразовательной школы' },
       source: src.regulation, confidence: 'official', deadline: null, archivedDeadlines: [],
-      note: nr.who_can_apply || null
+      note: 'Принимаются выпускники 9 класса текущего года; возрастного ограничения в источнике нет.'
     });
     reqs.push({
-      id: 'school-record', kind: 'profile', label: '9-sinf elektron shahodatnomasi',
+      id: 'school-record', kind: 'profile', label: 'Подготовить документ об образовании (электронное свидетельство 9 класса)',
       field: 'schoolRecord', accepted: ['yes'], optional: false,
-      appliesTo: { cycles: [CYCLE_DATA], note: '2026/2027 arizasi tartibi; keyingi sikl uchun qayta tasdiqlanmagan' },
+      scope: { cycles: [CYCLE_DATA], note: 'Порядок подачи 2026/2027; для следующего цикла не подтверждён' },
       source: src.order, confidence: 'official', deadline: null, archivedDeadlines: [],
-      note: 'Tizimdan avtomatik olinadi (' + (listOrEmpty(app.auto_pulled_data)[1] || '9-sinf elektron shahodatnomasi') + '); minimal GPA sharti yo‘q.'
+      note: 'Свидетельство подтягивается из системы автоматически; минимального балла аттестата в документах нет.'
     });
     reqs.push({
-      id: 'photo', kind: 'profile', label: '3,5×4,5 foto',
+      id: 'photo', kind: 'profile', label: 'Подготовить фото 3,5×4,5 для заявки',
       field: 'photo', accepted: ['yes'], optional: false, conditional: true,
-      appliesTo: { cycles: [CYCLE_DATA], note: 'Guvohnoma bilan ro‘yxatdan o‘tganda talab qilinadi (ID-karta bilan emas)' },
+      scope: { cycles: [CYCLE_DATA], note: 'Требуется при регистрации по свидетельству о рождении (не по ID-карте)' },
       source: src.order, confidence: 'official', deadline: null, archivedDeadlines: [],
-      note: listOrEmpty(app.applicant_provides)[0] || null
+      note: 'Условие применяется только при регистрации по свидетельству о рождении.'
     });
     reqs.push({
-      id: 'certificate', kind: 'profile', label: 'Chet tili/fan sertifikati (ixtiyoriy)',
+      id: 'certificate', kind: 'profile', label: 'Языковой или предметный сертификат (по желанию)',
       field: 'certificate', accepted: ['yes'], optional: true,
-      appliesTo: { cycles: ['*'], note: 'VMQ-320, 2-ilova: mos fan bo‘yicha maksimal ball (chet tili uchun kamida B1)' },
+      scope: { cycles: ['*'], note: 'ПКМ-320, приложение 2: максимальный балл по соответствующему предмету (для иностранного языка — от B1)' },
       source: src.regulation, confidence: 'official', deadline: null, archivedDeadlines: [],
-      note: 'Majburiy emas: yo‘qligi “kerak” holatiga o‘tkazilmaydi.'
+      note: 'Необязательно: отсутствие сертификата не считается невыполненным условием.'
     });
     reqs.push({
       id: 'apply-portal', kind: 'action',
-      label: 'my.edu.uz orqali ariza topshirish (ko‘pi bilan ' + (isNum(app.max_lyceums) ? app.max_lyceums : 3) + ' litsey, bir xil ta’lim tili)',
+      label: 'Подать заявку через my.edu.uz (не более ' + maxL + ' лицеев, один язык обучения)',
       field: null, accepted: [], optional: false,
-      appliesTo: { cycles: ['*'], note: 'Ariza oynasi va tartib faqat 2026/2027 uchun e’lon qilingan; keyingi sikl uchun tasdiqlanmagan' },
+      scope: { cycles: ['*'], note: 'Окно подачи и порядок опубликованы только для 2026/2027; для следующего цикла не подтверждены' },
       source: src.order, confidence: isDataCycle ? 'official' : 'unverified',
-      deadline: isDataCycle && win ? { date: win.close, from: win.open, cycle: CYCLE_DATA, confidence: 'official', label: 'Ariza oynasi ' + CYCLE_DATA } : null,
-      archivedDeadlines: !isDataCycle && win ? [{ date: win.close, from: win.open, cycle: CYCLE_DATA, label: 'Ariza oynasi ' + CYCLE_DATA + ' (arxiv)' }] : [],
+      deadline: isDataCycle && win ? { date: win.close, from: win.open, cycle: CYCLE_DATA, confidence: 'official', label: 'Окно подачи ' + CYCLE_DATA } : null,
+      archivedDeadlines: !isDataCycle && win ? [{ date: win.close, from: win.open, cycle: CYCLE_DATA, label: 'Окно подачи ' + CYCLE_DATA + ' (архив)' }] : [],
       note: app.rule || null
     });
     reqs.push({
-      id: 'entrance-test', kind: 'action', label: 'Kirish test sinovidan o‘tish (60 savol, maks. 146 ball)',
+      id: 'entrance-test', kind: 'action', label: 'Пройти вступительный тест (60 вопросов, максимум 146 баллов)',
       field: null, accepted: [], optional: false,
-      appliesTo: { cycles: [CYCLE_DATA, CYCLE_NEXT], note: 'Tuzilma 2026/2027 va 2027/2028 uchun bir xil; sanalar faqat 2026/2027 uchun' },
+      scope: { cycles: [CYCLE_DATA, CYCLE_NEXT], note: 'Структура теста одинакова для 2026/2027 и 2027/2028; даты известны только для 2026/2027' },
       source: isDataCycle ? src.order : src.exam2027, confidence: isDataCycle ? 'official' : 'media',
-      deadline: isDataCycle && examDates ? { date: '2026-07-25', from: '2026-07-24', cycle: CYCLE_DATA, confidence: 'official', label: 'Test sinovi ' + examDates } : null,
-      archivedDeadlines: !isDataCycle && examDates ? [{ date: '2026-07-25', from: '2026-07-24', cycle: CYCLE_DATA, label: 'Test sinovi ' + CYCLE_DATA + ' (arxiv)' }] : [],
+      deadline: isDataCycle && examDates ? { date: '2026-07-25', from: '2026-07-24', cycle: CYCLE_DATA, confidence: 'official', label: 'Тест ' + examDates } : null,
+      archivedDeadlines: !isDataCycle && examDates ? [{ date: '2026-07-25', from: '2026-07-24', cycle: CYCLE_DATA, label: 'Тест ' + CYCLE_DATA + ' (архив)' }] : [],
       note: null
     });
     // faqat ma'lumot — hech qachon vazifa bo'lmaydi
     reqs.push({
-      id: 'info-passing-scores', kind: 'info', label: 'O‘tish ballari', field: null, accepted: [], optional: true,
-      appliesTo: { cycles: ['*'], note: '' }, source: null, confidence: 'unverified', deadline: null, archivedDeadlines: [],
-      note: 'Litsey × yo‘nalish bo‘yicha o‘tish ballari ochiq manbada yo‘q (null). Prognoz berilmaydi.'
+      id: 'info-passing-scores', kind: 'info', label: 'Проходные баллы', field: null, accepted: [], optional: true,
+      scope: { cycles: ['*'], note: '' }, source: null, confidence: 'unverified', deadline: null, archivedDeadlines: [],
+      note: 'Проходные баллы по лицею и направлению в открытых источниках не найдены (null). Прогноза зачисления нет.'
     });
 
     return reqs.filter(function (r) {
-      var c = r.appliesTo.cycles;
+      var c = r.scope.cycles;
       return c.indexOf('*') !== -1 || c.indexOf(cycle) !== -1;
     });
   }
@@ -155,7 +159,7 @@
       bl = {};
       LANGS.forEach(function (l) { bl[l] = isNum(byLang[l]) && byLang[l] >= 0 ? byLang[l] : null; });
     }
-    return { value: v, year: year, byLanguage: bl, isZero: v === 0, confidence: v === null ? 'unverified' : confidence };
+    return { total: v, cycle: year, byLanguage: bl, isZero: v === 0, confidence: v === null ? 'unverified' : confidence };
   }
   function langsWithSeats(byLang) {
     if (!byLang) return [];
@@ -170,7 +174,7 @@
     var subjects = Array.isArray(d.exam_subjects) ? d.exam_subjects.filter(function (x) { return str(x); }) : [];
     if (!subjects.length) warnings.push(id + ': fanlar ro‘yxati bo‘sh');
     var quota = normalizeQuota(d.seats_total, d.seats_by_language, CYCLE_DATA, 'official');
-    if (quota.value === null) warnings.push(id + ': kvota ma’lumoti yo‘q (null)');
+    if (quota.total === null) warnings.push(id + ': kvota ma’lumoti yo‘q (null)');
     var langs = langsWithSeats(quota.byLanguage);
     return {
       program: {
@@ -194,7 +198,7 @@
    */
   function normalizeLyceums(raw) {
     if (!isObj(raw) || !Array.isArray(raw.lyceums)) {
-      throw makeError('CATALOG_INVALID', 'Fayl tuzilmasi noto‘g‘ri: lyceums[] topilmadi');
+      throw makeError('CATALOG_INVALID', 'Структура файла каталога неверна: нет массива lyceums[]');
     }
     var src = buildSourceIndex(raw);
     var win = parseWindow(((raw.national_rules || {}).application || {}).window_2026);
@@ -239,15 +243,15 @@
         if (progSeen[p.id]) { programsSkipped++; skipped.push({ index: i, id: p.id, reason: 'dublikat dastur kaliti (birinchisi saqlandi)' }); return; }
         progSeen[p.id] = true;
         p.requirements = buildRequirements(raw, src, CYCLE_DATA);
-        p.deadline = win ? win.close : null;           // shu sikl (2026/2027) oynasi; sikl yopiq -> holat logic.js da
-        p.applicationWindow = win ? { cycle: CYCLE_DATA, open: win.open, close: win.close, confidence: 'official' } : null;
-        if (p.quota.value !== null) sum += p.quota.value;
+        p.deadline = null;                              // freeze: faqat FAOL tasdiqlangan sana; 2026/2027 oynasi yopilgan -> applicationWindow da
+        p.applicationWindow = win ? { cycle: CYCLE_DATA, open: win.open, close: win.close, confidence: 'official' } : null;   // arxiv: logic.applicationState() -> closed
+        if (p.quota.total !== null) sum += p.quota.total;
         inst.programs.push(p);
       });
-      if (inst.programs.length && inst.seats.value !== null && sum !== inst.seats.value) {
-        warnings.push(id + ': yo‘nalishlar yig‘indisi (' + sum + ') litsey jami (' + inst.seats.value + ') bilan mos emas');
+      if (inst.programs.length && inst.seats.total !== null && sum !== inst.seats.total) {
+        warnings.push(id + ': yo‘nalishlar yig‘indisi (' + sum + ') litsey jami (' + inst.seats.total + ') bilan mos emas');
       }
-      institutions.push(inst);
+      institutions.push(withCompat(inst));
     });
 
     var progCount = institutions.reduce(function (n, x) { return n + x.programs.length; }, 0);
@@ -269,7 +273,7 @@
     var copy = JSON.parse(JSON.stringify(program));
     copy.admissionCycle = cycle;
     copy.previousQuota = program.quota;                     // ma'lumot uchun, arxiv
-    copy.quota = { value: null, year: cycle, byLanguage: null, isZero: false, confidence: 'unverified' };
+    copy.quota = { total: null, cycle: cycle, byLanguage: null, isZero: false, confidence: 'unverified' };
     copy.deadline = null; copy.applicationWindow = null; copy.applicationUrl = null;
     copy.cycleState = 'unknown';
     var src = buildSourceIndex(rawForRules || {});
@@ -278,10 +282,11 @@
   }
 
   // ---------- demo yozuvlar (prezident maktablari, universitetlar) ----------
-  var DEMO_NOTICE = 'DEMO — haqiqiy ma’lumot emas';
+  var DEMO_NOTICE = 'ДЕМО — не реальные данные';
+  var DEMO_SOURCE = { label: DEMO_NOTICE, url: null, year: null, confidence: 'unverified' };
   function demoReq(id, label, field, accepted, extra) {
-    var r = { id: id, kind: 'profile', label: label, field: field, accepted: accepted, optional: false,
-      appliesTo: { cycles: ['*'], note: 'demo' }, source: { label: DEMO_NOTICE, url: null, year: null, confidence: 'unverified', kind: 'demo' },
+    var r = { id: id, kind: 'profile', label: label, field: field, accepted: accepted, optional: false, demo: true,
+      scope: { cycles: ['*'], note: 'демо' }, source: DEMO_SOURCE,
       confidence: 'official', deadline: null, archivedDeadlines: [], note: DEMO_NOTICE };
     for (var k in (extra || {})) r[k] = extra[k];
     return r;
@@ -291,9 +296,9 @@
       id: inst.id + ':' + code, institutionId: inst.id, institutionName: inst.name, category: inst.category,
       region: inst.region, city: inst.city, dataMode: 'demo', code: code, name: name, block: null,
       targetForeignLanguage: null, languages: [], language: null, subjects: subjects || [],
-      quota: { value: null, year: null, byLanguage: null, isZero: false, confidence: 'unverified' },
+      quota: { total: null, cycle: null, byLanguage: null, isZero: false, confidence: 'unverified' },
       admissionCycle: cycle, cycleState: 'unknown', deadline: null, applicationUrl: null, applicationPortal: null,
-      sources: [{ label: DEMO_NOTICE, url: null, year: null, confidence: 'unverified', kind: 'demo' }],
+      applicationWindow: null, sources: [DEMO_SOURCE],
       requirements: reqs, unknown: [], demoNotice: DEMO_NOTICE
     };
   }
@@ -302,30 +307,40 @@
       attachedTo: null, address: null, locationNote: null, websiteUniversity: null, websiteLyceum: null,
       applicationUrl: null, languages: [], seats: normalizeQuota(null, null, null, 'unverified'),
       seatsPrevious: normalizeQuota(null, null, null, 'unverified'), durationYears: null, passingScores: null,
-      sources: [], programs: [], demoNotice: DEMO_NOTICE };
+      sources: [DEMO_SOURCE], programs: [], demoNotice: DEMO_NOTICE };
     inst.programs = progs.map(function (p) { return demoProgram(inst, p[0], p[1], CYCLE_NEXT, p[2], p[3]); });
-    return inst;
+    return withCompat(inst);
   }
   /** Prezident maktablari va universitetlar uchun belgilangan namunalar (dataMode: 'demo'). */
   function demoInstitutions() {
-    var eduG9 = function () { return demoReq('demo-edu', '9-sinf bitiruvchisi bo‘lish (demo)', 'education', ['grade9']); };
-    var eduG11 = function () { return demoReq('demo-edu', '11-sinf bitiruvchisi bo‘lish (demo)', 'education', ['grade11', 'graduate']); };
-    var rec = function () { return demoReq('demo-school-record', 'Maktab shahodatnomasi (demo)', 'schoolRecord', ['yes']); };
-    var photo = function () { return demoReq('demo-photo', 'Foto (demo)', 'photo', ['yes']); };
-    var unconf = function () {
-      return demoReq('demo-unverified', 'Maxsus shart — tasdiqlanmagan (demo)', 'certificate', ['yes'],
-        { confidence: 'unverified', note: DEMO_NOTICE + ': tasdiqlanmagan shart, “aniqlashtirish” holatini ko‘rsatish uchun' });
+    var gr4 = function () { return demoReq('grade', 'Окончить 4-й класс (демо)', 'grade', ['grade4']); };
+    var gr11 = function () { return demoReq('grade', 'Завершить среднее образование (демо)', 'grade', ['grade11', 'graduate']); };
+    var rec = function (t) { return demoReq('school-record', t, 'schoolRecord', ['yes']); };
+    var photo = function () { return demoReq('photo', 'Подготовить фото для заявки (демо)', 'photo', ['yes']); };
+    var cert = function () {
+      return demoReq('certificate', 'Языковой сертификат (демо, условие не подтверждено)', 'certificate', ['yes'],
+        { confidence: 'unverified', note: DEMO_NOTICE + ': неподтверждённое условие — показывает статус «Нужно уточнить»' });
     };
     return [
-      demoInstitution('DEMO-PM-01', 'presidential', 'Demo: Prezident maktabi (namuna 1)', 'Toshkent shahri', 'Toshkent',
-        [['DEMO-A', 'Umumiy yo‘nalish (demo)', [eduG9(), rec(), photo(), unconf()], ['Matematika', 'Ingliz tili']]]),
-      demoInstitution('DEMO-PM-02', 'presidential', 'Demo: Prezident maktabi (namuna 2)', 'Samarqand viloyati', 'Samarqand',
-        [['DEMO-A', 'Umumiy yo‘nalish (demo)', [eduG9(), rec(), photo()], ['Matematika', 'Ona tili']]]),
-      demoInstitution('DEMO-UN-01', 'university', 'Demo: Universitet (namuna 1)', 'Toshkent shahri', 'Toshkent',
-        [['DEMO-BAK', 'Bakalavriat (demo)', [eduG11(), rec(), photo(), unconf()], ['Matematika', 'Fizika']]]),
-      demoInstitution('DEMO-UN-02', 'university', 'Demo: Universitet (namuna 2)', 'Farg‘ona viloyati', 'Farg‘ona',
-        [['DEMO-BAK', 'Bakalavriat (demo)', [eduG11(), rec()], ['Tarix', 'Ingliz tili']]]),
+      demoInstitution('DEMO-PM-01', 'presidential', 'Демо: Президентская школа (образец 1)', 'Toshkent shahri', 'Toshkent',
+        [['DEMO-A', 'Математика и английский язык (демо)', [gr4(), rec('Подготовить табель успеваемости (демо)'), photo(), cert()], ['Matematika', 'Ingliz tili']]]),
+      demoInstitution('DEMO-PM-02', 'presidential', 'Демо: Президентская школа (образец 2)', 'Samarqand viloyati', 'Samarqand',
+        [['DEMO-A', 'Общий профиль (демо)', [gr4(), rec('Подготовить табель успеваемости (демо)'), photo()], ['Matematika', 'Ona tili']]]),
+      demoInstitution('DEMO-UN-01', 'university', 'Демо: Университет (образец 1)', 'Toshkent shahri', 'Toshkent',
+        [['DEMO-BAK', 'Компьютерные науки (демо)', [gr11(), rec('Подготовить аттестат или диплом (демо)'), cert()], ['Matematika', 'Fizika']]]),
+      demoInstitution('DEMO-UN-02', 'university', 'Демо: Университет (образец 2)', 'Farg‘ona viloyati', 'Farg‘ona',
+        [['DEMO-BAK', 'Гуманитарный профиль (демо)', [gr11(), rec('Подготовить аттестат или диплом (демо)'), photo()], ['Tarix', 'Ingliz tili']]]),
     ];
+  }
+
+  /** Eski (Qadam_Source) tekis maydonlar: program, description, deadline, requirements — birinchi dasturni aks ettiradi. */
+  function withCompat(inst) {
+    var p = inst.programs && inst.programs[0];
+    inst.program = p ? p.name : null;
+    inst.description = p && p.subjects.length ? p.subjects.join(', ') : null;
+    inst.deadline = p ? p.deadline : null;
+    inst.requirements = p ? p.requirements : [];
+    return inst;
   }
 
   // ---------- yuklash ----------
@@ -335,19 +350,32 @@
     return e;
   }
 
+  // Eski global `institutions` massivi O'RNIDA to'ldiriladi (app.js havolasi buzilmasin).
+  // Boshlang'ich holat: faqat demo kartochkalar (status.state === 'demo-only') — haqiqiy katalog yuklanmagan.
+  var institutionsList = demoInstitutions();
+  var status = { state: 'demo-only', error: null, stats: null, loadedAt: null };
+  function applyToGlobal(list) {
+    institutionsList.length = 0;
+    list.forEach(function (i) { institutionsList.push(i); });
+  }
+
   /**
-   * Katalogni yuklaydi: JSON (HTTP orqali) + demo. Muvaffaqiyatsizlikda CatalogError (retry() bilan) rad etiladi;
-   * demo ma'lumot haqiqiy katalog o'rniga JIM qo'yilmaydi.
-   * opts: { url, fetchImpl, includeDemo (default true), raw (tayyor JSON — testlar uchun) }
+   * Katalogni yuklaydi: JSON (HTTP orqali) + demo. Muvaffaqiyatsizlikda CatalogError (code, message, retry()) rad etiladi;
+   * demo ma'lumot haqiqiy katalog o'rniga JIM qo'yilmaydi: status.state = 'error', institutions o'zgarmaydi (demo-only).
+   * opts: { url, fetchImpl, includeDemo (default true), raw (tayyor JSON), apply (default true: global institutions ni to'ldirish) }
    */
   function loadCatalog(opts) {
     opts = opts || {};
     var url = opts.url || SOURCE_URL;
     var f = opts.fetchImpl || (typeof fetch === 'function' ? fetch : null);
     var retry = function () { return loadCatalog(opts); };
+    var fail = function (e) {
+      if (opts.apply !== false) { status.state = 'error'; status.error = { code: e.code, message: e.message }; }
+      e.retry = e.retry || retry;
+      throw e;
+    };
     var done = function (raw) {
-      var res;
-      try { res = normalizeLyceums(raw); } catch (e) { e.retry = retry; throw e; }
+      var res = normalizeLyceums(raw);
       var demo = opts.includeDemo === false ? [] : demoInstitutions();
       res.rawMeta = raw.meta || null;
       res.real = res.institutions;
@@ -355,20 +383,25 @@
       res.institutions = res.real.concat(demo);
       res.retry = retry;
       res.forCycle = function (program, cycle) { return programForCycle(program, cycle, raw); };
+      if (opts.apply !== false) {
+        applyToGlobal(res.institutions);
+        status.state = 'loaded'; status.error = null; status.stats = res.stats; status.loadedAt = new Date().toISOString();
+      }
       return res;
     };
     if (opts.raw) {
-      try { return Promise.resolve(done(opts.raw)); } catch (e) { return Promise.reject(e); }
+      try { return Promise.resolve(done(opts.raw)); } catch (e) { return Promise.reject((function () { try { fail(e); } catch (x) { return x; } })()); }
     }
-    if (!f) return Promise.reject(makeError('CATALOG_NO_FETCH', 'Brauzer fetch() ni qo‘llamaydi', retry));
+    if (!f) return Promise.reject((function () { try { fail(makeError('CATALOG_NO_FETCH', 'Браузер не поддерживает fetch()', retry)); } catch (x) { return x; } })());
     return Promise.resolve().then(function () { return f(url, { cache: 'no-cache' }); })
       .then(function (r) {
-        if (!r || !r.ok) throw makeError('CATALOG_HTTP', 'Katalog yuklanmadi (HTTP ' + (r && r.status) + '). Statik HTTP-server orqali oching (file:// ishlamaydi).', retry);
-        return r.json().catch(function () { throw makeError('CATALOG_PARSE', 'Katalog fayli buzilgan (JSON o‘qilmadi)', retry); });
+        if (!r || !r.ok) throw makeError('CATALOG_HTTP', 'Каталог не загрузился (HTTP ' + (r && r.status) + '). Откройте сайт через статический HTTP-сервер (file:// не работает).', retry);
+        return r.json().catch(function () { throw makeError('CATALOG_PARSE', 'Файл каталога повреждён: JSON не прочитан', retry); });
       })
-      .then(done, function (e) {
-        if (e && e.name === 'CatalogError') { e.retry = e.retry || retry; throw e; }
-        throw makeError('CATALOG_NETWORK', 'Katalogni yuklab bo‘lmadi: ' + (e && e.message ? e.message : e), retry);
+      .then(done)
+      .catch(function (e) {
+        if (!(e && e.name === 'CatalogError')) e = makeError('CATALOG_NETWORK', 'Не удалось загрузить каталог: ' + (e && e.message ? e.message : e), retry);
+        return fail(e);
       });
   }
 
@@ -427,7 +460,23 @@
     return null;
   }
 
+  var categories = [
+    { id: 'lyceum', name: 'Академические лицеи', symbol: '▱' },
+    { id: 'presidential', name: 'Президентские школы', symbol: '✧' },
+    { id: 'university', name: 'Университеты', symbol: '◈' }
+  ];
+  var profileFields = [
+    { key: 'grade', label: 'Уровень образования', options: [
+      ['', 'Выберите уровень'], ['grade4', 'Окончен 4-й класс'], ['grade9', 'Окончен 9-й класс'],
+      ['grade11', 'Окончен 11-й класс'], ['graduate', 'Окончен лицей или колледж']
+    ] },
+    { key: 'schoolRecord', label: 'Документ об образовании' },
+    { key: 'photo', label: 'Фото для заявки' },
+    { key: 'certificate', label: 'Языковой сертификат' }
+  ];
+
   return {
+    categories: categories, institutions: institutionsList, profileFields: profileFields, status: status,
     SOURCE_URL: SOURCE_URL, CYCLE_DATA: CYCLE_DATA, CYCLE_NEXT: CYCLE_NEXT, CATEGORIES: CATEGORIES, DEMO_NOTICE: DEMO_NOTICE,
     foldText: foldText, slug: slug, safeHttpsUrl: safeHttpsUrl,
     normalizeLyceums: normalizeLyceums, programForCycle: programForCycle, buildRequirements: buildRequirements,
@@ -436,3 +485,10 @@
     countByCategory: countByCategory, flattenPrograms: flattenPrograms, findInstitution: findInstitution, findProgram: findProgram
   };
 });
+
+// Eski (frozen) global nomlar — app.js ularni to'g'ridan-to'g'ri ishlatadi (classic <script>).
+// `institutions` — QadamData.institutions bilan BIR XIL massiv; loadCatalog() uni joyida to'ldiradi.
+var _qadamData = (typeof module === 'object' && module.exports) ? module.exports : QadamData;
+const categories = _qadamData.categories;
+const institutions = _qadamData.institutions;
+const profileFields = _qadamData.profileFields;

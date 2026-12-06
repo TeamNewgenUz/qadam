@@ -1,98 +1,110 @@
 /* Qadam · logic.js (AI-2)
- * Sof funksiyalar: profil bilan solishtirish (evaluate), muddat holati, ariza holati, reja.
- * Brauzerda: window.QadamLogic. Node'da: require('./logic.js').
- * localStorage'ga TEGMAYDI — saqlashni app.js (AI-3) qiladi; bu yerda faqat oddiy obyektlar kiradi/chiqadi.
+ * Sof funksiyalar: profil bilan solishtirish (evaluate), muddat/ariza holati, reja.
+ * Brauzerda: eski global nomlar (STORAGE_KEY, loadState, evaluate, buildPlan, planSteps, formatDeadline —
+ * docs/05_CONTRACT_FREEZE.md) + window.QadamLogic (yangi API). Node'da: require('./logic.js').
+ * localStorage'ga faqat loadState(storage) orqali TEGADI (o'qish); saqlashni app.js (AI-3) qiladi.
+ * Matnlar RUS tilida (interfeys shunday).
  *
- * Holatlar:  done (bajarilgan) · needed (bajarish kerak) · unknown (aniqlashtirish kerak)
+ * Holatlar:  done (выполнено) · needed (нужно выполнить) · unknown (нужно уточнить)
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.QadamLogic = factory();
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.QadamLogic = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  var STORAGE_KEY = 'qadam.demo.v1';
   var STATUS = { DONE: 'done', NEEDED: 'needed', UNKNOWN: 'unknown' };
-  var EDUCATION = ['grade4', 'grade9', 'grade11', 'graduate'];
+  var GRADES = ['grade4', 'grade9', 'grade11', 'graduate'];
   var YESNO = ['yes', 'no'];
-  var FIELD_LABEL = { education: 'ta’lim darajasi', schoolRecord: 'maktab shahodatnomasi', photo: 'foto', certificate: 'sertifikat' };
-  var CONFIRMED = ['official', 'media'];   // 'unverified' = tasdiqlanmagan
+  var PROFILE_KEYS = ['grade', 'schoolRecord', 'photo', 'certificate'];
+  var FIELD_LABEL = { grade: 'уровень образования', schoolRecord: 'документ об образовании', photo: 'фото', certificate: 'сертификат' };
+  var VALUE_LABEL = { grade4: 'окончен 4-й класс', grade9: 'окончен 9-й класс', grade11: 'окончен 11-й класс', graduate: 'окончен лицей или колледж', yes: 'готово', no: 'пока нет' };
+  var CONFIRMED = ['official', 'media'];   // 'unverified' = не подтверждено
+  var TBD = 'Дата уточняется';
 
   // ---------- yordamchilar ----------
   function blank(v) { return v === undefined || v === null || v === ''; }
+  function isISO(d) { return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d); }
   function todayISO(now) {
     var d = now instanceof Date ? now : (now ? new Date(now) : new Date());
     return d.toISOString().slice(0, 10);
   }
-  function validValue(field, v) {
-    if (field === 'education') return EDUCATION.indexOf(v) !== -1;
-    return YESNO.indexOf(v) !== -1;
-  }
+  function validValue(field, v) { return field === 'grade' ? GRADES.indexOf(v) !== -1 : YESNO.indexOf(v) !== -1; }
+  function valueText(v) { return VALUE_LABEL[v] || String(v); }
   function srcOf(req) {
     var s = req && req.source;
     return s ? { label: s.label || null, url: s.url || null, year: s.year || null, confidence: s.confidence || req.confidence || null } : null;
   }
   function where(req) {
     var s = req.source && req.source.label;
-    return s ? ' Manba: ' + s + '.' : '';
+    return s ? ' Источник: ' + s + '.' : '';
   }
-
+  /** Profil maydoni: yangi kalit `grade`; eski nom `education` ham o'qiladi. */
+  function profileValue(profile, field) {
+    if (!profile || typeof profile !== 'object') return undefined;
+    var v = profile[field];
+    if (blank(v) && field === 'grade') v = profile.education;
+    return v;
+  }
   /** Profil to'liq bo'shmi (hech bir maydon to'ldirilmagan)? null/undefined ham bo'sh. */
   function isEmptyProfile(profile) {
-    if (!profile || typeof profile !== 'object') return true;
-    return ['education', 'schoolRecord', 'photo', 'certificate'].every(function (k) { return blank(profile[k]); });
+    return PROFILE_KEYS.every(function (k) { return blank(profileValue(profile, k)); });
   }
 
   // ---------- evaluate ----------
   function result(req, status, code, reason) {
-    return {
-      requirementId: req.id, label: req.label, field: req.field || null, kind: req.kind || 'profile',
-      optional: !!req.optional, status: status, reasonCode: code, reason: reason,
-      source: srcOf(req), confidence: req.confidence || null
-    };
+    var out = {};
+    for (var k in req) out[k] = req[k];                      // id, field, accepted, label, ... (kontrakt: asl maydonlar saqlanadi)
+    out.status = status; out.reasonCode = code; out.reason = reason; out.source = srcOf(req);
+    return out;
+  }
+  function cycleOf(subject) {
+    if (!subject) return null;
+    if (subject.admissionCycle) return subject.admissionCycle;
+    var p = subject.programs && subject.programs[0];
+    return p ? p.admissionCycle : null;
   }
 
-  function evaluateOne(program, req, profile) {
-    var cycle = program.admissionCycle;
-    var cycles = (req.appliesTo && req.appliesTo.cycles) || ['*'];
-    if (cycles.indexOf('*') === -1 && cycles.indexOf(cycle) === -1) {
-      return result(req, STATUS.UNKNOWN, 'not-applicable', 'Bu talab ' + cycle + ' tsikli uchun tasdiqlanmagan — qoidani rasmiy manbadan tekshiring.' + where(req));
+  function evaluateOne(cycle, req, profile) {
+    var sc = (req.scope && req.scope.cycles) || ['*'];
+    if (cycle && sc.indexOf('*') === -1 && sc.indexOf(cycle) === -1) {
+      return result(req, STATUS.UNKNOWN, 'not-applicable', 'Это условие не подтверждено для цикла ' + cycle + ': проверьте правило в официальном источнике.' + where(req));
     }
-    if (CONFIRMED.indexOf(req.confidence) === -1) {
-      return result(req, STATUS.UNKNOWN, 'unverified-rule', 'Shart tasdiqlanmagan (unverified): rasmiy manbada tekshiring.' + where(req));
+    // eski kartochkalarda confidence yo'q -> tasdiqlangan deb olinadi; aniq 'unverified' -> baholanmaydi
+    if (req.confidence !== undefined && CONFIRMED.indexOf(req.confidence) === -1) {
+      return result(req, STATUS.UNKNOWN, 'unverified-rule', 'Условие не подтверждено (unverified): проверьте его в официальном источнике.' + where(req));
     }
     if (req.kind === 'action' || !req.field) {
-      return result(req, STATUS.UNKNOWN, 'no-profile-field', 'Profilda bu harakat uchun maydon yo‘q: bajarilganini o‘zingiz belgilang.' + where(req));
+      return result(req, STATUS.UNKNOWN, 'no-profile-field', 'В профиле нет поля для этого действия — отметьте выполнение вручную.' + where(req));
     }
     var label = FIELD_LABEL[req.field] || req.field;
-    var v = profile ? profile[req.field] : undefined;
-    if (blank(v)) {
-      return result(req, STATUS.UNKNOWN, 'profile-missing', 'Profilda “' + label + '” ko‘rsatilmagan — profilni to‘ldiring.');
-    }
-    if (!validValue(req.field, v)) {
-      return result(req, STATUS.UNKNOWN, 'profile-invalid', 'Profildagi “' + label + '” qiymati tanilmadi (' + String(v) + ') — qayta tanlang.');
-    }
-    if (req.accepted.indexOf(v) !== -1) {
-      return result(req, STATUS.DONE, 'match', 'Profil mos: ' + label + ' = ' + v + '.');
-    }
+    var v = profileValue(profile, req.field);
+    if (blank(v)) return result(req, STATUS.UNKNOWN, 'profile-missing', 'В профиле не указано «' + label + '» — заполните профиль.');
+    if (!validValue(req.field, v)) return result(req, STATUS.UNKNOWN, 'profile-invalid', 'Значение «' + label + '» в профиле не распознано (' + String(v) + ') — выберите заново.');
+    if (req.accepted.indexOf(v) !== -1) return result(req, STATUS.DONE, 'match', 'Профиль подходит: ' + label + ' — ' + valueText(v) + '.');
     if (req.unclear && req.unclear.indexOf(v) !== -1) {
-      return result(req, STATUS.UNKNOWN, 'value-unclear', 'Qiymat (' + v + ') shartga mos kelish-kelmasligi aniq emas: rasmiy manbada tekshiring.' + where(req));
+      return result(req, STATUS.UNKNOWN, 'value-unclear', 'Неясно, подходит ли значение «' + valueText(v) + '» для этого условия: уточните в официальном источнике.' + where(req));
     }
     if (req.optional) {
-      return result(req, STATUS.UNKNOWN, 'optional-not-held', 'Ixtiyoriy shart: sertifikat bo‘lmasa ham topshirish mumkin; vazifa sifatida talab qilinmaydi.' + where(req));
+      return result(req, STATUS.UNKNOWN, 'optional-not-held', 'Необязательное условие: можно подавать и без него, задачей оно не считается.' + where(req));
     }
-    var cond = req.conditional ? ' (shart faqat ma’lum ro‘yxatdan o‘tish usulida qo‘llanadi)' : '';
-    return result(req, STATUS.NEEDED, 'mismatch', 'Kerak: “' + label + '” — mos qiymat: ' + req.accepted.join(' / ') + cond + '; profilda: ' + v + '.' + where(req));
+    var cond = req.conditional ? ' (условие действует только при определённом способе регистрации)' : '';
+    return result(req, STATUS.NEEDED, 'mismatch', 'Нужно выполнить: «' + label + '» — подходит: ' + req.accepted.map(valueText).join(' / ') + cond + '; в профиле: ' + valueText(v) + '.' + where(req));
   }
 
   /**
-   * evaluate(program, profile) -> [{requirementId,label,field,status,reasonCode,reason,source,...}]
-   * 'info' turidagi talablar baholanmaydi (ro'yxatga kirmaydi): ular program.requirements da qoladi.
+   * evaluate(programOrInstitution, profile) -> [{...требование, status, reason, source, reasonCode}]
+   * Argument: dastur (program) YOKI eski kartochka (institution) — ikkalasida `requirements` bor.
+   * 'info' talablar baholanmaydi (ro'yxatga kirmaydi). Bo'sh/null profil — xato emas, hammasi unknown.
    */
-  function evaluate(program, profile) {
-    if (!program || !Array.isArray(program.requirements)) return [];
-    return program.requirements
+  function evaluate(subject, profile) {
+    if (!subject || !Array.isArray(subject.requirements)) return [];
+    var cycle = cycleOf(subject);
+    return subject.requirements
       .filter(function (r) { return r && r.kind !== 'info'; })
-      .map(function (r) { return evaluateOne(program, r, profile); });
+      .map(function (r) { return evaluateOne(cycle, r, profile); });
   }
 
   function summarize(results, profile) {
@@ -103,86 +115,123 @@
 
   // ---------- muddat va ariza holati ----------
   /**
-   * Talab/dastur muddati -> { state, date, from, cycle, label, archived, personal }.
-   *  state: 'open' (tasdiqlangan kelajak sana) · 'closed' (tasdiqlangan, o'tgan) · 'unknown' ("Дата уточняется").
-   * Arxiv sana (boshqa sikl) hech qachon 'open' bo'lmaydi: date = null, archive = {date,cycle}.
-   * Shaxsiy muddat (personalDate) bor bo'lsa — alohida: state 'personal'.
+   * Talab muddati -> { state, date, from, cycle, label, archived, archive, personal }.
+   *  state: 'open' (tasdiqlangan kelajak sana) · 'closed' (tasdiqlangan, o'tgan) · 'unknown' («Дата уточняется») · 'personal' («Личный»).
+   * Arxiv sana (boshqa sikl) hech qachon 'open' bo'lmaydi: date = null, `archive` da alohida ko'rsatiladi.
    */
   function deadlineFor(program, req, now, personalDate) {
     var today = todayISO(now);
-    var out = { state: 'unknown', date: null, from: null, cycle: program.admissionCycle, label: 'Sana aniqlanmoqda', archived: false, archive: null, personal: false };
+    var out = { state: 'unknown', date: null, from: null, cycle: program.admissionCycle, label: TBD, archived: false, archive: null, personal: false };
     var d = req ? req.deadline : null;
     if (req && req.archivedDeadlines && req.archivedDeadlines.length) {
       var a = req.archivedDeadlines[0];
       out.archive = { date: a.date, cycle: a.cycle, label: a.label || null };
     }
-    if (d && d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.cycle === program.admissionCycle && ['official', 'media'].indexOf(d.confidence) !== -1) {
+    if (d && isISO(d.date) && d.cycle === program.admissionCycle && CONFIRMED.indexOf(d.confidence) !== -1) {
       out.date = d.date; out.from = d.from || null; out.cycle = d.cycle; out.label = d.label || null;
       out.state = d.date < today ? 'closed' : 'open';
       out.archived = out.state === 'closed';
       return out;
     }
-    if (personalDate && /^\d{4}-\d{2}-\d{2}$/.test(personalDate)) {
-      out.state = 'personal'; out.date = personalDate; out.personal = true; out.label = 'Shaxsiy';
-    }
+    if (isISO(personalDate)) { out.state = 'personal'; out.date = personalDate; out.personal = true; out.label = 'Личный'; }
     return out;
   }
 
-  /** Dastur darajasidagi ariza holati: { state, canApply, url, label }. */
+  /** Dastur darajasidagi ariza holati: { state: closed|open|not-open|unknown, canApply, url, label, portal }. */
   function applicationState(program, now) {
     var today = todayISO(now);
-    var url = null;
-    if (program && typeof program.applicationUrl === 'string' && /^https:\/\//i.test(program.applicationUrl)) url = program.applicationUrl;
+    var url = program && typeof program.applicationUrl === 'string' && /^https:\/\//i.test(program.applicationUrl) ? program.applicationUrl : null;
     var w = program && program.applicationWindow;
     var state = 'unknown';
-    if (w && w.cycle === program.admissionCycle && w.close && ['official', 'media'].indexOf(w.confidence) !== -1) {
-      state = w.close < today ? 'closed' : (w.open && w.open > today ? 'not-open' : 'open');
+    if (w && w.cycle === program.admissionCycle && isISO(w.close) && CONFIRMED.indexOf(w.confidence) !== -1) {
+      state = w.close < today ? 'closed' : (isISO(w.open) && w.open > today ? 'not-open' : 'open');
     }
-    return {
-      state: state,
-      canApply: state !== 'closed' && !!url,
-      url: state === 'closed' ? null : url,
-      label: state === 'closed' ? 'Qabul yopilgan (' + program.admissionCycle + ', ' + w.close + ')'
-        : state === 'unknown' ? 'Sana aniqlanmoqda' : (url ? 'Arizani topshirish' : 'Ariza manzili aniqlanmoqda'),
-      portal: (program && program.applicationPortal) || null
-    };
+    var label = state === 'closed' ? 'Приём закрыт (' + program.admissionCycle + ', до ' + w.close + ')'
+      : state === 'unknown' ? TBD
+      : (url ? 'Перейти к подаче' : 'Адрес подачи уточняется');
+    return { state: state, canApply: state !== 'closed' && !!url, url: state === 'closed' ? null : url, label: label, portal: (program && program.applicationPortal) || null };
   }
 
-  // ---------- reja ----------
-  function planKey(program) {
-    return [program.institutionId, program.id, program.admissionCycle].join('|');
+  /** Eski formatDeadline: 'YYYY-MM-DD' -> matn; null/noto'g'ri -> «Дата уточняется». */
+  function formatDeadline(date) {
+    if (!isISO(date)) return TBD;
+    var day = new Date(date + 'T00:00:00Z');
+    if (isNaN(day.getTime())) return TBD;
+    return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(day);
+  }
+
+  // ---------- eski reja API (frozen): plans[institutionId] = {requirementId: boolean} ----------
+  function planned(subject) {
+    return (subject.requirements || []).filter(function (r) { return r && r.kind !== 'info' && !r.optional; });
+  }
+  /** buildPlan(institution|program, existing) -> {[requirementId]: boolean}; qo'lda belgilar saqlanadi, dublikat yo'q. */
+  function buildPlan(subject, existing) {
+    var prev = existing && typeof existing === 'object' ? existing : {};
+    var out = {};
+    planned(subject).forEach(function (r) { out[r.id] = prev[r.id] === true; });
+    return out;
+  }
+  /** planSteps(subject, profile, overrides) -> shartlar + done. Ixtiyoriy shartlar vazifa emas. */
+  function planSteps(subject, profile, overrides) {
+    var ov = overrides && typeof overrides === 'object' ? overrides : {};
+    var ids = {};
+    planned(subject).forEach(function (r) { ids[r.id] = true; });
+    return evaluate(subject, profile).filter(function (r) { return ids[r.id]; }).map(function (r) {
+      var o = {}; for (var k in r) o[k] = r[k];
+      o.done = ov[r.id] === true || r.status === STATUS.DONE;
+      return o;
+    });
+  }
+  /** Eski saqlangan holat: buzilgan JSON -> bo'sh holat. (AI-3 dagi asl versiya bilan bir xil xatti-harakat.) */
+  function loadState(storage) {
+    var empty = { profile: {}, selected: '', plans: {} };
+    try {
+      var store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+      var saved = JSON.parse(store.getItem(STORAGE_KEY));
+      if (!saved || typeof saved.profile !== 'object' || !saved.profile || typeof saved.plans !== 'object' || !saved.plans) return empty;
+      return saved;
+    } catch (e) {
+      return empty;
+    }
+  }
+
+  // ---------- yangi reja: dastur + sikl bo'yicha ----------
+  function planKey(program) { return [program.institutionId, program.id, program.admissionCycle].join('|'); }
+  function shallowCopy(o) {
+    var r = {};
+    if (o && typeof o === 'object') Object.keys(o).forEach(function (k) { r[k] = o[k]; });
+    return r;
   }
 
   /**
-   * buildPlan(program, profile, existing, opts) -> plan (oddiy JSON, saqlashga tayyor)
+   * createPlan(program, profile, existing, opts) -> plan (oddiy JSON, saqlashga tayyor). Kalit: planKey(program).
    * existing — avvalgi plan yoki null: { manual:{taskId:{checked,at}}, personalDeadlines:{taskId:'YYYY-MM-DD'}, goal, userSubmitted }
    *  - vazifa ID = talab ID (barqaror); qayta yaratish dublikat bermaydi
-   *  - qo'lda belgilar ID bo'yicha saqlanadi (vazifa vaqtincha yo'qolsa ham — yo'qotilmaydi)
-   *  - avto holat (done/needed/unknown) profil bo'yicha qayta hisoblanadi; qo'lda belgi alohida maydon
+   *  - qo'lda belgilar ID bo'yicha saqlanadi (vazifa vaqtincha yo'qolsa ham yo'qotilmaydi)
+   *  - avto holat profil bo'yicha qayta hisoblanadi; qo'lda belgi alohida maydon (manual) va ko'rinib turadi
    *  - ixtiyoriy (optional) va info talablar vazifa bo'lmaydi
-   *  - userSubmitted — foydalanuvchi belgisi, rasmiy ariza holati emas (officialApplication alohida)
+   *  - userSubmitted — foydalanuvchi belgisi; rasmiy ariza holati (officialApplication) alohida
    */
-  function buildPlan(program, profile, existing, opts) {
+  function createPlan(program, profile, existing, opts) {
     opts = opts || {};
     var prev = existing && typeof existing === 'object' ? existing : {};
     var manual = shallowCopy(prev.manual), personal = shallowCopy(prev.personalDeadlines);
     var evals = {};
-    evaluate(program, profile).forEach(function (e) { evals[e.requirementId] = e; });
+    evaluate(program, profile).forEach(function (e) { evals[e.id] = e; });
 
     var seen = {}, tasks = [];
-    (program.requirements || []).forEach(function (req) {
-      if (!req || req.kind === 'info' || req.optional || seen[req.id]) return;
+    planned(program).forEach(function (req) {
+      if (seen[req.id]) return;
       seen[req.id] = true;
       var ev = evals[req.id];
       var m = manual[req.id] && manual[req.id].checked ? manual[req.id] : null;
-      var dl = deadlineFor(program, req, opts.now, personal[req.id]);
       tasks.push({
         id: req.id, label: req.label, field: req.field || null,
         status: ev.status, reasonCode: ev.reasonCode, reason: ev.reason, source: ev.source,
         manual: m ? { checked: true, at: m.at || null } : null,
         done: ev.status === STATUS.DONE || !!m,
         doneBy: ev.status === STATUS.DONE ? 'profile' : (m ? 'user' : null),
-        deadline: dl
+        deadline: deadlineFor(program, req, opts.now, personal[req.id])
       });
     });
 
@@ -191,32 +240,24 @@
       goal: prev.goal === undefined ? null : prev.goal,
       tasks: tasks, manual: manual, personalDeadlines: personal,
       userSubmitted: prev.userSubmitted ? { checked: true, at: prev.userSubmitted.at || null, by: 'user' } : null,
-      officialApplication: { state: 'not-integrated', note: 'Rasmiy portal bilan integratsiya yo‘q; foydalanuvchi belgisi rasmiy natija emas.' },
+      officialApplication: { state: 'not-integrated', note: 'Интеграции с официальным порталом нет; отметка пользователя не является ответом портала.' },
       application: applicationState(program, opts.now),
-      createdAt: prev.createdAt || null, updatedAt: opts.at || prev.updatedAt || null
+      createdAt: prev.createdAt || opts.at || null, updatedAt: opts.at || prev.updatedAt || null
     };
     plan.progress = progress(plan);
-    plan.nextDeadline = nextDeadline(plan, opts.now);
+    plan.nextDeadline = nextDeadline(plan);
     return plan;
-  }
-  function shallowCopy(o) {
-    var r = {};
-    if (o && typeof o === 'object') Object.keys(o).forEach(function (k) { r[k] = o[k]; });
-    return r;
   }
 
   /** Progress: bajarilgan / jami. Vazifalar yo'q -> tushunarli xabar. */
   function progress(plan) {
     var total = (plan.tasks || []).length;
     var done = (plan.tasks || []).filter(function (t) { return t.done; }).length;
-    return {
-      done: done, total: total, percent: total ? Math.round(done * 100 / total) : 0,
-      message: total ? done + ' / ' + total + ' bajarildi' : 'Bu reja uchun vazifalar yo‘q'
-    };
+    return { done: done, total: total, percent: total ? Math.round(done * 100 / total) : 0, message: total ? done + ' из ' + total + ' выполнено' : 'В этом плане пока нет задач' };
   }
 
   /** Eng yaqin TASDIQLANGAN (open) muddat; shaxsiy yoki arxiv sana hisobga olinmaydi. null bo'lishi mumkin. */
-  function nextDeadline(plan, now) {
+  function nextDeadline(plan) {
     var best = null;
     (plan.tasks || []).forEach(function (t) {
       if (t.done || !t.deadline || t.deadline.state !== 'open') return;
@@ -225,25 +266,6 @@
     return best;
   }
 
-  /** Qo'lda belgi: yangi plan qaytaradi (immutable). checked=false -> belgi olib tashlanadi. */
-  function setManualMark(plan, taskId, checked, at) {
-    var p = JSON.parse(JSON.stringify(plan));
-    if (checked) p.manual[taskId] = { checked: true, at: at || null };
-    else delete p.manual[taskId];
-    return refresh(p);
-  }
-  function setPersonalDeadline(plan, taskId, isoDate) {
-    var p = JSON.parse(JSON.stringify(plan));
-    if (isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate)) p.personalDeadlines[taskId] = isoDate;
-    else delete p.personalDeadlines[taskId];
-    return refresh(p);
-  }
-  function setUserSubmitted(plan, checked, at) {
-    var p = JSON.parse(JSON.stringify(plan));
-    p.userSubmitted = checked ? { checked: true, at: at || null, by: 'user' } : null;
-    return p;
-  }
-  // manual/personal o'zgarganda vazifa maydonlarini qayta hisoblash uchun plan'ni dastur+profilsiz yangilaydi
   function refresh(p) {
     p.tasks.forEach(function (t) {
       var m = p.manual[t.id] && p.manual[t.id].checked ? p.manual[t.id] : null;
@@ -251,20 +273,49 @@
       t.done = t.status === STATUS.DONE || !!m;
       t.doneBy = t.status === STATUS.DONE ? 'profile' : (m ? 'user' : null);
       if (t.deadline && t.deadline.state !== 'open' && t.deadline.state !== 'closed') {
-        var pd = p.personalDeadlines[t.id];
-        t.deadline = pd ? { state: 'personal', date: pd, from: null, cycle: t.deadline.cycle, label: 'Shaxsiy', archived: false, archive: t.deadline.archive || null, personal: true }
-          : { state: 'unknown', date: null, from: null, cycle: t.deadline.cycle, label: 'Sana aniqlanmoqda', archived: false, archive: t.deadline.archive || null, personal: false };
+        var pd = p.personalDeadlines[t.id], arch = t.deadline.archive || null;
+        t.deadline = isISO(pd)
+          ? { state: 'personal', date: pd, from: null, cycle: t.deadline.cycle, label: 'Личный', archived: false, archive: arch, personal: true }
+          : { state: 'unknown', date: null, from: null, cycle: t.deadline.cycle, label: TBD, archived: false, archive: arch, personal: false };
       }
     });
     p.progress = progress(p);
     p.nextDeadline = nextDeadline(p);
     return p;
   }
+  function clonePlan(plan) { return JSON.parse(JSON.stringify(plan)); }
+  /** Qo'lda belgi: yangi plan qaytaradi (immutable). checked=false -> belgi olib tashlanadi. */
+  function setManualMark(plan, taskId, checked, at) {
+    var p = clonePlan(plan);
+    if (checked) p.manual[taskId] = { checked: true, at: at || null }; else delete p.manual[taskId];
+    return refresh(p);
+  }
+  function setPersonalDeadline(plan, taskId, isoDate) {
+    var p = clonePlan(plan);
+    if (isISO(isoDate)) p.personalDeadlines[taskId] = isoDate; else delete p.personalDeadlines[taskId];
+    return refresh(p);
+  }
+  function setUserSubmitted(plan, checked, at) {
+    var p = clonePlan(plan);
+    p.userSubmitted = checked ? { checked: true, at: at || null, by: 'user' } : null;
+    return p;
+  }
 
   return {
-    STATUS: STATUS, isEmptyProfile: isEmptyProfile, evaluate: evaluate, summarize: summarize,
-    deadlineFor: deadlineFor, applicationState: applicationState,
-    planKey: planKey, buildPlan: buildPlan, progress: progress, nextDeadline: nextDeadline,
+    // eski (frozen) nomlar
+    STORAGE_KEY: STORAGE_KEY, loadState: loadState, evaluate: evaluate, buildPlan: buildPlan, planSteps: planSteps, formatDeadline: formatDeadline,
+    // yangi
+    STATUS: STATUS, isEmptyProfile: isEmptyProfile, summarize: summarize, deadlineFor: deadlineFor, applicationState: applicationState,
+    planKey: planKey, createPlan: createPlan, progress: progress, nextDeadline: nextDeadline,
     setManualMark: setManualMark, setPersonalDeadline: setPersonalDeadline, setUserSubmitted: setUserSubmitted
   };
 });
+
+// Eski (frozen) global nomlar — app.js to'g'ridan-to'g'ri ishlatadi (classic <script>).
+var _qadamLogic = (typeof module === 'object' && module.exports) ? module.exports : QadamLogic;
+const STORAGE_KEY = _qadamLogic.STORAGE_KEY;
+const loadState = _qadamLogic.loadState;
+const evaluate = _qadamLogic.evaluate;
+const buildPlan = _qadamLogic.buildPlan;
+const planSteps = _qadamLogic.planSteps;
+const formatDeadline = _qadamLogic.formatDeadline;
