@@ -10,7 +10,12 @@ const Data = window.QadamData;
 const Logic = window.QadamLogic;
 const I18n = window.QadamI18n;
 const { t } = I18n;
-const ROUTES = { catalog: "Каталог", profile: "Мой профиль", check: "Проверка", plan: "Мой план", compare: "Сравнение" };
+const ROUTES = {
+  home: "Главная", catalog: "Каталог", profile: "Мой профиль", check: "Проверка", plan: "Мой план",
+  compare: "Сравнение", advisor: "Помощник", saved: "Избранное", scholarships: "Гранты", courses: "Курсы"
+};
+const COURSE_TOPICS = { ielts: "IELTS", sat: "SAT", coding: "Программирование" };
+const CATEGORY_ICONS = { lyceum: "menu_book", presidential: "stars", university: "account_balance" };
 const STATUS_LABEL = { done: "Выполнено", needed: "Нужно выполнить", unknown: "Нужно уточнить" };
 const CONFIDENCE_LABEL = { official: "официальный источник", media: "СМИ, не официально", unverified: "unverified" };
 const PROFILE_KEYS = ["grade", "schoolRecord", "photo", "certificate"];
@@ -86,6 +91,12 @@ function readState() {
   return {
     version: 2,
     language: saved.language === "uz" ? "uz" : "ru",
+    achievements: Array.isArray(saved.achievements) ? saved.achievements.filter((item) =>
+      item && typeof item.title === "string" && typeof item.subject === "string" && typeof item.year === "string").slice(0, 30) : [],
+    courseDraft: saved.courseDraft && typeof saved.courseDraft.title === "string"
+      && Object.hasOwn(COURSE_TOPICS, saved.courseDraft.subject) && Number.isFinite(saved.courseDraft.price)
+      ? saved.courseDraft : null,
+    favorites: Array.isArray(saved.favorites) ? [...new Set(saved.favorites.filter((id) => typeof id === "string"))] : [],
     comparison: Array.isArray(saved.comparison) ? saved.comparison.filter((item) =>
       item && typeof item.programId === "string" && typeof item.cycle === "string").slice(0, 2) : [],
     profile: cleanProfile(saved.profile),
@@ -238,7 +249,7 @@ function mount() {
 function catalogFilters() {
   const form = $("#catalog-filters");
   return {
-    category: form.elements.category.value || "lyceum",
+    category: form.elements.category.value,
     query: form.elements.query.value.trim(),
     region: form.elements.region.value
   };
@@ -271,7 +282,7 @@ function renderCatalog(force = true) {
   const filters = catalogFilters();
   fillRegions(filters.category);
   filters.region = $("#catalog-region").value;
-  const needsCatalog = filters.category === "lyceum";
+  const needsCatalog = !filters.category || filters.category === "lyceum";
   const waiting = needsCatalog && catalogLoad !== "loaded";
   // Не пересобирать карточки без изменений (change при потере фокуса не должен съедать клик по карточке).
   const signature = JSON.stringify([filters, catalogLoad, institutions.length]);
@@ -290,22 +301,105 @@ function renderCatalog(force = true) {
   }
 
   $("#catalog-count").textContent = waiting ? "" : list.length + " " + plural(list.length, "учреждение", "учреждения", "учреждений");
-  const cards = list.map((inst) => {
-    const card = clone("catalog-card-template");
-    card.dataset.category = inst.category;
-    bind(card, "region", inst.region ? inst.region + (inst.city ? " · " + inst.city : "") : missing());
-    $('[data-bind="data-mode"]', card).hidden = inst.dataMode !== "demo";
-    bind(card, "institution-name", t(inst.name));
-    bind(card, "program-summary", programSummary(inst));
-    bind(card, "admission-cycle", inst.dataMode === "demo"
-      ? t("Демо-данные · {year}", { year: text(inst.programs[0]?.admissionCycle) })
-      : t("Данные {year} · id {id}", { year: Data.CYCLE_DATA, id: inst.id }));
-    const link = $('[data-action="open-institution"]', card);
-    link.dataset.id = inst.id;
-    link.setAttribute("aria-label", t("Подробнее: {name}", { name: t(inst.name) }));
-    return card;
-  });
-  $("#catalog-list").replaceChildren(...cards);
+  $("#catalog-list").replaceChildren(...list.map((inst) => institutionCard(inst)));
+}
+
+function labelFavorite(button, id) {
+  const saved = state.favorites.includes(id);
+  button.dataset.id = id;
+  button.setAttribute("aria-pressed", String(saved));
+  button.setAttribute("aria-label", t(saved ? "Убрать из избранного" : "Сохранить учреждение"));
+}
+
+function institutionCard(inst, recommendation = null) {
+  const card = clone("catalog-card-template");
+  card.dataset.category = inst.category;
+  bind(card, "category-icon", CATEGORY_ICONS[inst.category] || "school");
+  bind(card, "region", inst.region ? inst.region + (inst.city && inst.city !== inst.region ? " · " + inst.city : "") : missing());
+  $('[data-bind="data-mode"]', card).hidden = inst.dataMode !== "demo";
+  bind(card, "institution-name", t(inst.name));
+  bind(card, "program-summary", recommendation ? t(recommendation.program.name) : programSummary(inst));
+  bind(card, "admission-cycle", inst.dataMode === "demo"
+    ? t("Демо-данные · {year}", { year: text(inst.programs[0]?.admissionCycle) })
+    : t("Данные {year} · id {id}", { year: Data.CYCLE_DATA, id: inst.id }));
+  const link = $('[data-action="open-institution"]', card);
+  link.dataset.id = inst.id;
+  if (recommendation) {
+    link.dataset.program = recommendation.program.id;
+    link.dataset.cycle = recommendation.program.admissionCycle;
+    const match = $('[data-bind="advisor-match"]', card);
+    match.textContent = t("Выполнено требований: {count}", { count: recommendation.done });
+    match.hidden = false;
+  }
+  link.setAttribute("aria-label", t("Подробнее: {name}", { name: t(inst.name) }));
+  labelFavorite($('[data-action="save-institution"]', card), inst.id);
+  return card;
+}
+
+function renderHome() {
+  const real = institutions.filter(({ dataMode }) => dataMode === "catalog");
+  $('[data-home-stat="institutions"]').textContent = real.length || "—";
+  $('[data-home-stat="programs"]').textContent = real.reduce((count, inst) => count + inst.programs.length, 0) || "—";
+  $('[data-home-stat="regions"]').textContent = Data.listRegions(real).length || "—";
+  $("#home-featured").replaceChildren(...real.slice(0, 3).map((inst) => institutionCard(inst)));
+}
+
+function renderSaved() {
+  const saved = institutions.filter(({ id }) => state.favorites.includes(id));
+  const unresolved = saved.length < state.favorites.length;
+  $("#saved-empty").hidden = saved.length > 0 || (unresolved && catalogLoad !== "loaded");
+  const status = $("#saved-status");
+  status.hidden = !unresolved || catalogLoad === "loaded";
+  status.textContent = t(catalogLoad === "loading" ? "Загружаем избранное…" : "Не удалось загрузить избранное.");
+  $("#saved-list").replaceChildren(...saved.map((inst) => institutionCard(inst)));
+}
+
+function renderAdvisor() {
+  const hasProfile = PROFILE_KEYS.some((key) => state.profile[key]);
+  $("#advisor-empty").hidden = hasProfile;
+  $("#advisor-content").hidden = !hasProfile;
+  if (!hasProfile) return;
+
+  const form = $("#advisor-filters");
+  const { category, region } = form.elements;
+  const previousRegion = region.value;
+  const regions = Data.listRegions(institutions, category.value);
+  region.replaceChildren(new Option(t("Все регионы"), ""), ...regions.map((value) => new Option(value, value)));
+  region.value = regions.includes(previousRegion) ? previousRegion : "";
+  const status = $("#advisor-status");
+  const waiting = category.value === "lyceum" && catalogLoad !== "loaded";
+  if (waiting) {
+    status.hidden = false;
+    status.textContent = t(catalogLoad === "error" ? "Не удалось загрузить каталог" : "Загружаем каталог…");
+    $("#advisor-results").replaceChildren();
+    return;
+  }
+
+  const matches = Data.filterInstitutions(institutions, { category: category.value, region: region.value })
+    .flatMap((inst) => inst.programs.map((base) => {
+      const program = programFor(base.id, cyclesFor(base)[0]);
+      const results = evaluate(program, state.profile);
+      return { inst, program, done: results.filter(({ status }) => status === "done").length,
+        needed: results.filter(({ status }) => status === "needed").length };
+    }));
+  matches.sort((left, right) => right.done - left.done || left.needed - right.needed);
+  const top = new Map();
+  for (const match of matches) {
+    if (!top.has(match.inst.id)) top.set(match.inst.id, match);
+    if (top.size === 3) break;
+  }
+  status.hidden = top.size > 0;
+  status.textContent = t("Ничего не найдено");
+  $("#advisor-results").replaceChildren(...Array.from(top.values(), (match) => institutionCard(match.inst, match)));
+}
+
+function browseCatalog(category, query = "") {
+  const form = $("#catalog-filters");
+  const option = Array.from(form.elements.category).find((input) => input.value === category);
+  if (option) option.checked = true;
+  form.elements.region.value = "";
+  form.elements.query.value = query;
+  go("catalog");
 }
 
 function loadCatalog() {
@@ -329,6 +423,62 @@ function renderProfile() {
   const form = $("#profile-form");
   for (const key of PROFILE_KEYS) form.elements[key].value = state.profile[key] || "";
   $("#profile-error").hidden = !storageBlocked;
+  renderAchievements();
+}
+
+function renderAchievements() {
+  $("#achievement-empty").hidden = state.achievements.length > 0;
+  $("#achievement-list").replaceChildren(...state.achievements.map(({ title, subject, year }, index) => {
+    const row = document.createElement("li");
+    const label = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = title;
+    const detail = document.createElement("small");
+    detail.textContent = [subject, year].filter(Boolean).join(" · ");
+    label.append(name, detail);
+    const remove = document.createElement("button");
+    remove.className = "button button-secondary";
+    remove.type = "button";
+    remove.dataset.action = "remove-achievement";
+    remove.dataset.index = index;
+    remove.textContent = t("Удалить");
+    row.append(label, remove);
+    return row;
+  }));
+}
+
+function filterResources(section) {
+  const kind = $('[data-action="resource-filter"][aria-pressed="true"]', section).dataset.kind;
+  const query = $("#course-search", section)?.value.trim().toLowerCase() || "";
+  let matches = 0;
+  for (const card of $$(".resource-card", section)) {
+    card.hidden = (kind !== "all" && kind !== card.dataset.kind) || !card.textContent.toLowerCase().includes(query);
+    if (!card.hidden) ++matches;
+  }
+  const empty = $("#course-empty", section);
+  if (empty) empty.hidden = matches > 0;
+}
+
+function renderCourses() {
+  filterResources($("#courses"));
+  const draft = state.courseDraft;
+  $("#course-drafts").hidden = !draft;
+  $("#course-draft-preview").textContent = draft
+    ? draft.title + " · " + t(COURSE_TOPICS[draft.subject]) + " · "
+      + new Intl.NumberFormat(state.language === "uz" ? "uz-UZ" : "ru-RU", {
+        style: "currency", currency: "UZS", maximumFractionDigits: 0
+      }).format(draft.price)
+    : "";
+}
+
+function openCourseDraft() {
+  const form = $("#course-draft-form");
+  form.reset();
+  const draft = state.courseDraft;
+  if (draft) {
+    for (const name of ["title", "subject", "price"]) form.elements[name].value = draft[name];
+  }
+  $("#course-draft-dialog").showModal();
 }
 
 /* ---------- проверка ---------- */
@@ -547,6 +697,8 @@ function activePlanEntry() {
 }
 
 function renderPlan() {
+  $("#profile-completion").textContent = PROFILE_KEYS.filter((key) => state.profile[key]).length + "/" + PROFILE_KEYS.length;
+  $("#saved-overview").textContent = t("Сохранено учреждений: {count}", { count: state.favorites.length });
   const { plans, entry } = activePlanEntry();
   $("#plan-empty").hidden = !!entry;
   $("#plan-content").hidden = !entry;
@@ -565,6 +717,10 @@ function renderPlan() {
   bind(content, "admission-cycle", t("Приём {year}", { year: text(program.admissionCycle) }) + (program.dataMode === "demo" ? " · " + t("Демо") : ""));
   bind(content, "institution-name", t(inst.name));
   bind(content, "program-name", t(program.name));
+  const checkLink = $("#plan-check-link");
+  checkLink.dataset.id = inst.id;
+  checkLink.dataset.program = program.id;
+  checkLink.dataset.cycle = program.admissionCycle;
   bind(content, "plan-progress", t("{done} из {total}", plan.progress));
   const bar = $("#plan-progress");
   bar.max = Math.max(plan.progress.total, 1);
@@ -640,18 +796,23 @@ function updatePersonalDeadline(form, date) {
 /* ---------- маршрутизация ---------- */
 function currentRoute() {
   const requested = location.hash.slice(1);
-  return Object.hasOwn(ROUTES, requested) ? requested : "catalog";
+  if (["catalog-search", "catalog-title"].includes(requested)) return "catalog";
+  return Object.hasOwn(ROUTES, requested) ? requested : "home";
 }
 
 function render() {
   const route = currentRoute();
+  document.body.dataset.screen = route;
   $("#location").textContent = t(ROUTES[route]);
-  for (const link of $$(".main-nav a")) {
-    if (link.dataset.route === route) link.setAttribute("aria-current", "page");
+  for (const link of $$("a[data-route]")) {
+    const selected = link.closest(".mobile-nav") && ["check", "compare"].includes(route) ? "catalog" : route;
+    if (link.dataset.route === selected) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   for (const screen of $$(".screen", main)) screen.hidden = screen.id !== route;
-  ({ catalog: renderCatalog, profile: renderProfile, check: renderCheck, plan: renderPlan, compare: renderComparison })[route]();
+  const renderScreen = { home: renderHome, catalog: renderCatalog, profile: renderProfile, check: renderCheck,
+    plan: renderPlan, compare: renderComparison, saved: renderSaved, advisor: renderAdvisor, courses: renderCourses };
+  renderScreen[route]?.();
   if (lastRoute && lastRoute !== route) {
     window.scrollTo(0, 0);
     $("#" + route + "-title")?.focus({ preventScroll: true });
@@ -674,10 +835,41 @@ main.addEventListener("click", (event) => {
     const inst = institutionById(target.dataset.id);
     if (!inst) return;
     state.selected = inst.id;
-    state.selectedProgram = inst.programs[0] ? inst.programs[0].id : "";
-    state.selectedCycle = "";
+    state.selectedProgram = target.dataset.program || inst.programs[0]?.id || "";
+    state.selectedCycle = target.dataset.cycle || "";
     save();
     go("check");
+  } else if (action === "browse-category") {
+    event.preventDefault();
+    browseCatalog(target.dataset.category);
+  } else if (action === "save-institution") {
+    const id = target.dataset.id;
+    const index = state.favorites.indexOf(id);
+    if (index === -1) state.favorites.push(id);
+    else state.favorites.splice(index, 1);
+    if (save()) announce(t(index === -1 ? "Сохранено в избранное" : "Удалено из избранного"));
+    for (const button of $$('[data-action="save-institution"]', main)) {
+      if (button.dataset.id === id) labelFavorite(button, id);
+    }
+    if (currentRoute() === "saved") {
+      renderSaved();
+      $("#saved-title").focus();
+    }
+  } else if (action === "resource-filter") {
+    const section = target.closest(".resource-screen");
+    for (const button of $$('[data-action="resource-filter"]', section)) {
+      button.setAttribute("aria-pressed", String(button === target));
+    }
+    filterResources(section);
+  } else if (action === "remove-achievement") {
+    state.achievements.splice(Number(target.dataset.index), 1);
+    if (save()) announce(t("Достижение удалено"));
+    renderAchievements();
+    $("#achievement-form").elements.title.focus();
+  } else if (action === "course-draft-open") {
+    openCourseDraft();
+  } else if (action === "course-draft-close") {
+    $("#course-draft-dialog").close();
   } else if (action === "retry-catalog") {
     loadCatalog();
   } else if (action === "fill-demo-profile") {
@@ -706,6 +898,37 @@ main.addEventListener("click", (event) => {
 });
 
 main.addEventListener("submit", (event) => {
+  if (event.target.id === "home-search") {
+    event.preventDefault();
+    const { category, query } = event.target.elements;
+    browseCatalog(category.value, query.value);
+    return;
+  }
+  if (event.target.id === "achievement-form") {
+    event.preventDefault();
+    const form = event.target;
+    const { title, subject, year } = form.elements;
+    if (!title.value.trim()) return;
+    if (state.achievements.length >= 30) {
+      announce(t("В профиле можно сохранить до 30 достижений."));
+      return;
+    }
+    state.achievements.push({ title: title.value.trim(), subject: subject.value.trim(), year: year.value });
+    if (save()) announce(t("Достижение сохранено"));
+    form.reset();
+    renderAchievements();
+    return;
+  }
+  if (event.target.id === "course-draft-form") {
+    event.preventDefault();
+    const { title, subject, price } = event.target.elements;
+    if (!title.value.trim() || !Object.hasOwn(COURSE_TOPICS, subject.value) || !Number.isFinite(price.valueAsNumber)) return;
+    state.courseDraft = { title: title.value.trim(), subject: subject.value, price: price.valueAsNumber };
+    if (save()) announce(t("Черновик курса сохранён"));
+    $("#course-draft-dialog").close();
+    renderCourses();
+    return;
+  }
   if (event.target.id === "catalog-filters") { event.preventDefault(); renderCatalog(); return; }
   if (event.target.matches("[data-personal-deadline]")) {
     event.preventDefault();
@@ -726,6 +949,7 @@ main.addEventListener("submit", (event) => {
 
 main.addEventListener("input", (event) => {
   if (event.target.id === "catalog-search") renderCatalog(false);
+  if (event.target.id === "course-search") filterResources($("#courses"));
 });
 
 main.addEventListener("reset", (event) => {
@@ -734,7 +958,9 @@ main.addEventListener("reset", (event) => {
 
 main.addEventListener("change", (event) => {
   const target = event.target;
-  if (target.closest("#catalog-filters")) {
+  if (target.closest("#advisor-filters")) {
+    renderAdvisor();
+  } else if (target.closest("#catalog-filters")) {
     if (target.name === "category") $("#catalog-region").value = "";
     renderCatalog(false);
   } else if (target.id === "program-selection") {
