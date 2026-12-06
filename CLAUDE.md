@@ -1,5 +1,7 @@
 # Jamoa qoidalari (3 ta qurilma, 3 ta Claude)
 
+> **Qadam MVP (hackathon) uchun:** avval [`START_HERE.md`](START_HERE.md) ni o'qing. U yerdagi branch/PR tartibi quyidagi umumiy qoidalardan **ustun**: `./sync.sh push` (to'g'ridan-to'g'ri `main`) ishlatilmaydi; `PLAN.md`/`LOG.md` ni faqat AI-3 yuritadi, qolganlar `tasks/status/AI-N.md` ga yozadi.
+
 Bu repo — barcha Claude sessiyalarining yagona umumiy joyi. Hamma ish va reja shu yerda yuradi.
 Repo: https://github.com/baxromovsalohiddin/qadam.git (branch: `main`)
 
