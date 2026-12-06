@@ -23,8 +23,8 @@ final class DevRouterTest extends TestCase
         $this->assertSame(['static', realpath("$root/index.html")], DevRouter::decide('/', $root));
         $this->assertSame('static', DevRouter::decide('/app.js?v=1', $root)[0]);
         $this->assertSame('static', DevRouter::decide('/akademik_litseylar_uz.json', $root)[0]);
-        $this->assertSame('static', DevRouter::decide('/assets/qadam.png', $root)[0]);
-        $this->assertSame('static', DevRouter::decide('/assets/stitch/plus-jakarta-sans.woff2', $root)[0], 'site fonts');
+        $this->assertSame('static', DevRouter::decide('/assets/qadam-logo.png', $root)[0]);
+        $this->assertSame('static', DevRouter::decide('/assets/stitch/manrope-latin.woff2', $root)[0], 'site fonts');
         $this->assertSame('static', DevRouter::decide('/i18n.js', $root)[0]);
         $this->assertSame('static', DevRouter::decide('/api.js', $root)[0]);
     }
