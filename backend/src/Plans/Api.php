@@ -335,7 +335,9 @@ final class Api
     public static function parseKey(string $key): ?array
     {
         $p = explode('|', $key);
-        if (count($p) !== 3 || $p[0] === '' || $p[1] === '' || $p[2] === '') {
+        // 003_plans.sql: plan_key VARCHAR(191), institution_id 64, program_id 128, cycle 16
+        if (strlen($key) > 191 || count($p) !== 3 || $p[0] === '' || $p[1] === '' || $p[2] === ''
+            || strlen($p[0]) > 64 || strlen($p[1]) > 128 || strlen($p[2]) > 16) {
             return null;
         }
         return ['institutionId' => $p[0], 'programId' => $p[1], 'cycle' => $p[2]];
