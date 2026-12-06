@@ -107,6 +107,7 @@ final class AuthTest extends TestCase
     {
         $this->register();
         $this->call('POST', '/api/auth/logout');
+        $baseline = (int)$this->pdo->query('SELECT COUNT(*) FROM rate_limits')->fetchColumn();   // the sign-up throttle row
         Clock::freeze(1_800_000_000);
         for ($i = 1; $i <= 5; $i++) {
             $this->assertError(401, 'unauthorized', $this->call('POST', '/api/auth/login', ['email' => 'ali@example.uz', 'password' => 'wrong-password-' . $i]));
@@ -121,7 +122,7 @@ final class AuthTest extends TestCase
         // Window passes -> allowed again, and success clears the counter.
         Clock::freeze(1_800_000_000 + 901);
         $this->assertSame(200, $this->call('POST', '/api/auth/login', ['email' => 'ali@example.uz', 'password' => self::PASS])->status());
-        $this->assertSame(0, (int)$this->pdo->query('SELECT COUNT(*) FROM rate_limits')->fetchColumn());
+        $this->assertSame($baseline, (int)$this->pdo->query('SELECT COUNT(*) FROM rate_limits')->fetchColumn(), 'a successful login clears its own counter');
         $this->assertFalse(str_contains((string)$this->pdo->query('SELECT GROUP_CONCAT(`key`) FROM rate_limits')->fetchColumn(), 'ali'), 'keys are hashed');
     }
 

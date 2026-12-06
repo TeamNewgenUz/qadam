@@ -6,7 +6,7 @@ namespace Qadam\Core;
 /** Decision logic for backend/dev-router.php (php -S): kept here so it can be unit-tested. */
 final class DevRouter
 {
-    public const STATIC_EXT = ['html', 'js', 'css', 'json', 'png', 'webp'];
+    public const STATIC_EXT = ['html', 'js', 'css', 'json', 'png', 'webp', 'woff2', 'svg', 'jpg', 'jpeg', 'ico'];
 
     /**
      * @return array{0: string, 1: ?string} ['api', null] | ['static', absolute file path] | ['deny', null]

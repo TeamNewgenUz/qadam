@@ -31,6 +31,14 @@ final class Module implements CoreModule
     public static function register(Request $r): Response
     {
         $body = self::object($r);
+        // Throttle account creation per IP: keeps bulk sign-ups and 409-based e-mail probing slow.
+        $signups = new RateLimiter(Db::pdo(), (int)Config::get('auth.register_max', 20), (int)Config::get('auth.register_window', 3600));
+        $signupKey = RateLimiter::key('register', $r->ip());
+        $wait = $signups->retryAfter($signupKey);
+        if ($wait > 0) {
+            throw new HttpException('rate_limited', 'Слишком много регистраций. Попробуйте позже.', 429, ['retryAfter' => $wait], ['Retry-After' => (string)$wait]);
+        }
+        $signups->hit($signupKey);
         $errors = [];
         $email = self::email($body['email'] ?? null);
         if ($email === null) {

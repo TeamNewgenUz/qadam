@@ -48,7 +48,9 @@ final class Request
         // Read at most max+1 bytes: enough to detect an oversized body without loading it all.
         $body = (string)file_get_contents('php://input', false, null, 0, $max + 1);
         $path = (string)(parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
-        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        // Behind a TLS-terminating proxy the cookie must still be Secure (a forged header only makes one's own cookie stricter).
+        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443
+            || strtolower(trim(explode(',', (string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0])) === 'https';
         return new self(
             (string)($_SERVER['REQUEST_METHOD'] ?? 'GET'),
             $path,
@@ -92,7 +94,8 @@ final class Request
 
     /**
      * Decoded JSON body: array/scalar, or null for an empty body.
-     * Invalid JSON -> HttpException 400 bad_request; body over request.max_body -> 413 payload_too_large.
+     * Invalid JSON -> HttpException 400 bad_request; body over request.max_body -> 413 payload_too_large;
+     * a non-empty body whose Content-Type is not application/json -> 415 unsupported_media_type.
      */
     public function json(): mixed
     {
@@ -102,6 +105,10 @@ final class Request
             if (trim($this->body) === '') {
                 $this->jsonValue = null;
             } else {
+                // Only JSON bodies are accepted: a plain HTML form (text/plain, urlencoded, multipart) can never reach a handler.
+                if (!preg_match('~^application/(?:json|[\w.+-]+\+json)\s*(?:;|$)~i', trim((string)$this->header('content-type')))) {
+                    throw new HttpException('unsupported_media_type', 'Ожидается Content-Type: application/json.', 415);
+                }
                 try {
                     $this->jsonValue = json_decode($this->body, true, 64, JSON_THROW_ON_ERROR);
                 } catch (\JsonException) {

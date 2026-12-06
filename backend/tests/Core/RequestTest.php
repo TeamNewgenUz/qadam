@@ -10,7 +10,7 @@ final class RequestTest extends TestCase
 {
     public function testJsonObject(): void
     {
-        $r = new Request('POST', '/x', [], [], '{"name":"Oʻzbek","n":1}');
+        $r = new Request('POST', '/x', [], ['Content-Type' => 'application/json'], '{"name":"Oʻzbek","n":1}');
         $this->assertSame(['name' => 'Oʻzbek', 'n' => 1], $r->json());
     }
 
@@ -21,7 +21,7 @@ final class RequestTest extends TestCase
 
     public function testInvalidJsonIs400(): void
     {
-        $e = $this->assertThrows(HttpException::class, fn () => (new Request('POST', '/x', [], [], '{bad'))->json());
+        $e = $this->assertThrows(HttpException::class, fn () => (new Request('POST', '/x', [], ['Content-Type' => 'application/json'], '{bad'))->json());
         $this->assertSame(400, $e->status);
         $this->assertSame('bad_request', $e->errorCode);
     }
