@@ -104,7 +104,7 @@ final class CatalogModuleTest extends TestCase
         $this->assertSame(200, $this->call('POST', "/api/plans/$key/marks", ['taskId' => 'entrance-test', 'checked' => true])->status());
 
         $snapshot = fn () => [
-            $this->pdo->query('SELECT * FROM plans ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+            $this->pdo->query('SELECT * FROM plans ORDER BY 1, 2')->fetchAll(PDO::FETCH_ASSOC),
             $this->pdo->query('SELECT * FROM plan_marks ORDER BY 1, 2, 3')->fetchAll(PDO::FETCH_ASSOC),
         ];
         $before = $snapshot();
