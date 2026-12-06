@@ -1,37 +1,36 @@
--- 003_plans.sql (BE-3) — profil va rejalar. SQLite va MySQL 8 da ishlaydigan oddiy DDL.
--- plans.program_id katalogga FK EMAS (katalog qayta import qilinishi mumkin).
--- Vazifalar/holatlar saqlanmaydi: ular dastur + profil bo'yicha har safar qayta hisoblanadi;
--- saqlanadigan narsa faqat foydalanuvchi belgilari, shaxsiy muddatlar, goal va userSubmitted.
+-- 003_plans.sql (BE-3) · profil, rejalar, reja belgilari. docs/06_BACKEND_CONTRACT.md §5.
+-- SQLite va MySQL 8 uchun umumiy SQL. Kalit ustunlari VARCHAR: MySQL TEXT ustunini uzunliksiz PRIMARY KEY qila olmaydi.
+-- plans.program_id katalogga FK emas (katalog qayta import qilinishi mumkin).
 
-CREATE TABLE IF NOT EXISTS profiles (
-  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  grade TEXT NULL,
-  school_record TEXT NULL,
-  photo TEXT NULL,
-  certificate TEXT NULL,
-  updated_at TEXT NOT NULL
+CREATE TABLE profiles (
+  user_id INTEGER NOT NULL PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  grade VARCHAR(16) NULL,
+  school_record VARCHAR(8) NULL,
+  photo VARCHAR(8) NULL,
+  certificate VARCHAR(8) NULL,
+  updated_at VARCHAR(32) NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS plans (
+CREATE TABLE plans (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  plan_key VARCHAR(255) NOT NULL,
-  institution_id VARCHAR(100) NOT NULL,
-  program_id VARCHAR(190) NOT NULL,
-  cycle VARCHAR(20) NOT NULL,
+  plan_key VARCHAR(191) NOT NULL,
+  institution_id VARCHAR(64) NOT NULL,
+  program_id VARCHAR(128) NOT NULL,
+  cycle VARCHAR(16) NOT NULL,
   goal TEXT NULL,
-  user_submitted_at TEXT NULL,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
+  user_submitted_at VARCHAR(32) NULL,
+  created_at VARCHAR(32) NOT NULL,
+  updated_at VARCHAR(32) NOT NULL,
   PRIMARY KEY (user_id, plan_key)
 );
 
-CREATE TABLE IF NOT EXISTS plan_marks (
+CREATE TABLE plan_marks (
   user_id INTEGER NOT NULL,
-  plan_key VARCHAR(255) NOT NULL,
-  task_id VARCHAR(100) NOT NULL,
+  plan_key VARCHAR(191) NOT NULL,
+  task_id VARCHAR(64) NOT NULL,
   checked INTEGER NOT NULL DEFAULT 1,
-  checked_at TEXT NULL,
-  personal_deadline TEXT NULL,
+  checked_at VARCHAR(32) NULL,
+  personal_deadline VARCHAR(10) NULL,
   PRIMARY KEY (user_id, plan_key, task_id),
   FOREIGN KEY (user_id, plan_key) REFERENCES plans(user_id, plan_key) ON DELETE CASCADE
 );
