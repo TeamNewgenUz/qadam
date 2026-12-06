@@ -1,9 +1,0 @@
-<!doctype html><body style="margin:0;background:#fff"><canvas id=c></canvas><script type=module>
-import {loadLogo} from './src/trace.js';
-const L=await loadLogo('./qadam.png'); const c=document.getElementById('c'); c.width=L.W;c.height=L.H; const g=c.getContext('2d');
-const col={ink:'#000',pin:'#0a0',base:'#08f',dots:'#f60',baseInk:'#f0f'};
-const info={};
-for(const k of ['ink','pin','base','dots','baseInk']){ info[k]=L[k].map(o=>({bbox:o.bbox.map(Math.round),holes:o.holes.length,n:o.outer.length}));
- g.strokeStyle=col[k]; g.lineWidth=1.2; for(const o of L[k]) for(const lp of [o.outer,...o.holes]){g.beginPath(); lp.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y)); g.closePath(); g.stroke();}}
-window.info=info; window.done=true;
-</script>
