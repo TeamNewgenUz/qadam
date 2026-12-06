@@ -14,6 +14,7 @@
   <script defer src="logic.js"></script>
   <script defer src="i18n.js"></script>
   <script defer src="practice.js"></script>
+  <script defer src="ai.js"></script>
   <script defer src="api.js"></script>
   <script defer src="backend-sync.js"></script>
   <script defer src="app.js"></script>
@@ -29,6 +30,7 @@
         <a href="#courses" data-route="courses"><span class="icon" aria-hidden="true">play_lesson</span><span>Курсы</span></a>
         <a href="#tests" data-route="tests"><span class="icon" aria-hidden="true">quiz</span><span>Тесты</span></a>
         <a href="#advisor" data-route="advisor"><span class="icon" aria-hidden="true">auto_awesome</span><span>Помощник</span></a>
+        <a href="#ai" data-route="ai"><span class="icon" aria-hidden="true">smart_toy</span><span>ИИ-помощник</span></a>
         <a class="workspace-link" href="#saved" data-route="saved"><span class="icon" aria-hidden="true">favorite</span><span>Избранное</span></a>
         <a class="workspace-link" href="#compare" data-route="compare"><span class="icon" aria-hidden="true">balance</span><span>Сравнение</span></a>
         <a class="workspace-link" href="#profile" data-route="profile"><span class="icon" aria-hidden="true">person</span><span>Профиль</span></a>
@@ -50,6 +52,7 @@
     <a href="#catalog" data-route="catalog"><span class="icon" aria-hidden="true">search</span><span>Каталог</span></a>
     <a href="#advisor" data-route="advisor"><span class="icon" aria-hidden="true">auto_awesome</span><span>Помощник</span></a>
     <a href="#tests" data-route="tests"><span class="icon" aria-hidden="true">quiz</span><span>Тесты</span></a>
+    <a href="#ai" data-route="ai" aria-label="ИИ-помощник"><span class="icon" aria-hidden="true">smart_toy</span><span>ИИ</span></a>
     <a href="#profile" data-route="profile"><span class="icon" aria-hidden="true">person</span><span>Профиль</span></a>
   </nav>
   <main id="main" tabindex="-1"></main>
@@ -420,9 +423,27 @@
         <h1 id="tests-title" tabindex="-1">Пробные тесты</h1>
         <p>Тренировочные вопросы в формате вступительных экзаменов. Вопросы составлены Qadam, это не официальные задания. Результаты хранятся только в этом браузере.</p>
       </div>
+      <a class="text-link practice-ai-link" href="#ai"><span class="icon" aria-hidden="true">insights</span><span>Разбор результатов и тесты от ИИ</span></a>
       <div id="practice-list" class="practice-grid"></div>
       <div id="practice-runner" class="content-stack" hidden></div>
       <div id="practice-result" class="content-stack" hidden></div>
+    </section>
+
+    <section id="ai" class="screen ai-screen" aria-labelledby="ai-title">
+      <div class="section-heading page-heading">
+        <p class="advisor-kicker"><span class="icon" aria-hidden="true">smart_toy</span><span>ИИ-помощник</span></p>
+        <h1 id="ai-title" tabindex="-1">Разбор, вопросы и тесты</h1>
+        <p>Разбор результатов считается в браузере по вашим пробным тестам. Чат и тесты от ИИ работают, когда сайт запущен с сервером.</p>
+      </div>
+      <div id="ai-status" class="ai-status" aria-live="polite"></div>
+      <div class="ai-tabs" role="tablist" aria-label="Разделы ИИ-помощника">
+        <button type="button" role="tab" id="ai-tab-analytics" aria-controls="ai-panel-analytics" aria-selected="true" data-action="ai-tab" data-tab="analytics"><span class="icon" aria-hidden="true">insights</span><span>Разбор</span></button>
+        <button type="button" role="tab" id="ai-tab-chat" aria-controls="ai-panel-chat" aria-selected="false" tabindex="-1" data-action="ai-tab" data-tab="chat"><span class="icon" aria-hidden="true">forum</span><span>Вопросы</span></button>
+        <button type="button" role="tab" id="ai-tab-test" aria-controls="ai-panel-test" aria-selected="false" tabindex="-1" data-action="ai-tab" data-tab="test"><span class="icon" aria-hidden="true">quiz</span><span>Тест от ИИ</span></button>
+      </div>
+      <div id="ai-panel-analytics" class="content-stack ai-panel" role="tabpanel" aria-labelledby="ai-tab-analytics" tabindex="-1"></div>
+      <div id="ai-panel-chat" class="content-stack ai-panel" role="tabpanel" aria-labelledby="ai-tab-chat" tabindex="-1" hidden></div>
+      <div id="ai-panel-test" class="content-stack ai-panel" role="tabpanel" aria-labelledby="ai-tab-test" tabindex="-1" hidden></div>
     </section>
 
     <section id="plan" class="screen" aria-labelledby="plan-title">

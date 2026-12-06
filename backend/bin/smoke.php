@@ -127,6 +127,9 @@ $s->check('apostrophe search finds the same cards as o\'zbekiston', $st === 200 
 [$st, $b] = $s->call('GET', '/api/catalog/institutions?mode=demo');
 $s->check('demo cards flagged dataMode:"demo"', ($b['meta']['total'] ?? 0) === 4 && ($b['data'][0]['dataMode'] ?? '') === 'demo', $short($b['meta'] ?? $b));
 
+[$st, $b] = $s->call('GET', '/api/ai/status');
+$s->check('GET /api/ai/status → 200 (AI ' . (($b['data']['enabled'] ?? false) ? 'enabled' : 'not configured') . ')', $st === 200 && is_array($b['data']['providers'] ?? null), $short($b));
+
 echo "\n2. Protection\n";
 [$st, $b] = $s->call('POST', '/api/auth/login', ['email' => $email, 'password' => 'x'], [], false);
 $s->check('POST without CSRF token → 403', $st === 403, "status $st");

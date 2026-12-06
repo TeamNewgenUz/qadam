@@ -32,7 +32,7 @@ final class App
     public static function modules(): array
     {
         $modules = [CoreModule::class, \Qadam\Auth\Module::class];
-        foreach (['Qadam\\Catalog\\Module', 'Qadam\\Plans\\Module'] as $optional) {
+        foreach (['Qadam\\Catalog\\Module', 'Qadam\\Plans\\Module', 'Qadam\\Practice\\Module', 'Qadam\\Ai\\Module'] as $optional) {
             if (class_exists($optional) && is_subclass_of($optional, Module::class)) {
                 $modules[] = $optional;
             }
