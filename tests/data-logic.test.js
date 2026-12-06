@@ -272,3 +272,15 @@ test('freeze: formatDeadline(null) -> «Дата уточняется»; loadSta
   const ok = { getItem: () => JSON.stringify({ profile: { grade: 'grade9' }, selected: 'AL-01', plans: {} }) };
   assert.equal(L.loadState(ok).selected, 'AL-01');
 });
+
+test('loadState: invalid records report recovery; empty or inaccessible storage does not', () => {
+  let invalid = 0;
+  const onInvalid = () => { invalid += 1; };
+  const empty = { profile: {}, selected: '', plans: {} };
+  assert.deepEqual(L.loadState({ getItem: () => '{broken' }, onInvalid), empty);
+  assert.deepEqual(L.loadState({ getItem: () => '{"profile":null}' }, onInvalid), empty);
+  assert.equal(invalid, 2);
+  assert.deepEqual(L.loadState({ getItem: () => null }, onInvalid), empty);
+  assert.deepEqual(L.loadState({ getItem: () => { throw new Error('Storage unavailable'); } }, onInvalid), empty);
+  assert.equal(invalid, 2);
+});
