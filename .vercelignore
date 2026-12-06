@@ -1,0 +1,9 @@
+# Vercel: publish only the static site. Team notes, tests and tooling stay in the repo but are not deployed.
+docs/
+tasks/
+tests/
+backend/
+assets/ui-review/
+*.md
+sync.sh
+.claude/
