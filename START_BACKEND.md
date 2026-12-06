@@ -11,12 +11,12 @@ Frontend MVP (`START_HERE.md`) o'z holicha ishlaydi. Backend — **qo'shimcha** 
 ## Ketma-ketlik
 1. **BE-1 birinchi** (≈ skelet): `Router/Request/Response/Db/Config/Module`, autoloader, `migrate.php`, test-runner — va tezda push qiladi. Shundan keyin BE-2 va BE-3 ularga tayanadi. BE-1 skelet chiqarguncha BE-2/BE-3 `docs/06` dagi interfeyslar bo'yicha o'z kodini yozib, **stub/fixture** bilan sinashi mumkin (Core API imzosi kontraktda qotirilgan).
 2. **BE-2 va BE-3 parallel**: BE-3 katalogga faqat `CatalogRepository` interfeysi orqali kiradi; BE-2 tayyor bo'lguncha stub ishlatadi.
-3. Hammasi `origin/main` dan (yoki `mvp/base` — frontend birlashgan bo'lsa shundan) ochilgan branchlarda; PR → **`backend/integration`** (BE-1 shu branchni `main` dan ochadi). Yig'ish va qabul tekshiruvi (`docs/06` §8) — **BE-1**; frontend'ga ulash (`app.js`) — AI-3.
+3. **Baza branch: `origin/docs/backend-split`** — unda frontend (AI-1/2/3 ishi: `data.js`, `logic.js`, `app.js`, testlar) **va** shu hujjatlar bor. (PR #3 `main` ga qo'shilgach baza — `origin/main`.) Hamma o'z branchini shundan ochadi; PR → **`backend/integration`** (BE-1 shu branchni bazadan ochadi). Yig'ish va qabul tekshiruvi (`docs/06` §8) — **BE-1**; frontend'ga ulash (`app.js`) — AI-3.
 
 ## Boshlash (qurilmada)
 ```bash
 git clone https://github.com/baxromovsalohiddin/qadam.git && cd qadam && git fetch --all
-git switch -c feat/be-core origin/main        # BE-2: feat/be-catalog · BE-3: feat/be-plans
+git switch -c feat/be-core origin/docs/backend-split   # BE-2: feat/be-catalog · BE-3: feat/be-plans
 ```
 So'ng AI ga o'z fayli (`tasks/BE-N_*.md`) dagi «Ishga tushirish prompti» ni bering.
 
