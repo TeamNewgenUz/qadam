@@ -15,7 +15,7 @@
 3. `docs/03_CONTRACT.md` — umumiy kontrakt va hisoblash qoidalari (barcha uchun majburiy).
 4. `docs/02_ROLES_AND_WORKFLOW.md` — «Как работать параллельно» (branch/PR tartibi).
 5. Shu fayl, pastda: topshiriq (asl matn) va topshirish ro'yxati.
-6. `akademik_litseylar_uz.json` strukturasi: `lyceums[]` (69 ta, id `AL-01`…), `directions[]`, `seats_*`, `national_rules`, `meta.confidence_legend`, `data_gaps_and_next_steps`. Birinchi navbatda shu faylni o'zingiz ko'zdan kechiring.
+6. `akademik_litseylar_uz.json` strukturasi: `lyceums[]` (69 ta, id `AL-01`…), har birining ichida `directions[]` (ya’ni `lyceums[].directions[]`), `seats_*`, `national_rules`, `meta.confidence_legend`, `data_gaps_and_next_steps`. Birinchi navbatda shu faylni o'zingiz ko'zdan kechiring.
 
 ## 1. Ishga tushirish prompti (AI ga shuni bering)
 
