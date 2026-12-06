@@ -150,9 +150,9 @@ test("cleanAiTest: yaroqsiz savollar tashlanadi, < 3 -> null", () => {
 test("scoreAiTest: testId ai-<track>-<fan>, blok = fan, foiz", () => {
   const t = AI.cleanAiTest(aiTest);
   const r = AI.scoreAiTest(t, { q1: 1, q2: 0 }, day(1));
-  assert.equal(r.testId, "ai-lyceum-математика");
-  assert.match(r.testId, /^ai-/);
-  assert.deepEqual(r.blocks, [{ id: "математика", title: "Математика", correct: 1, total: 3 }]);
+  assert.equal(r.testId, "ai-lyceum-matematika");
+  assert.match(r.testId, /^[A-Za-z0-9._:-]{1,64}$/, "server testId formati");
+  assert.deepEqual(r.blocks, [{ id: "matematika", title: "Математика", correct: 1, total: 3 }]);
   assert.equal(r.percent, 33);
   assert.equal(r.track, "lyceum");
   assert.ok(AI.cleanResult(r), "natija tarix shakliga mos");
@@ -162,11 +162,16 @@ test("scoreAiTest: testId ai-<track>-<fan>, blok = fan, foiz", () => {
   assert.equal(a.byTest[0].trend, 67);
 });
 
-test("slug: kirill, lotin, apostrof va bo'shliqlar", () => {
+test("slug: faqat [a-z0-9-] (kirill transliteratsiya), apostrof, bo'shliqlar; testId ≤ 64", () => {
   assert.equal(AI.slug("Ingliz tili"), "ingliz-tili");
   assert.equal(AI.slug("O‘zbekiston tarixi"), "ozbekiston-tarixi");
-  assert.equal(AI.slug("  История Узбекистана!  "), "история-узбекистана");
-  assert.equal(AI.slug("!!!"), "subject");
+  assert.equal(AI.slug("  История Узбекистана!  "), "istoriya-uzbekistana");
+  assert.equal(AI.slug("Ўзбек тили"), "ozbek-tili");
+  assert.equal(AI.slug(""), "subject");
+  assert.match(AI.slug("数学"), /^subject-[a-z0-9]+$/);
+  assert.equal(AI.slug("数学"), AI.slug("数学"));
+  const long = AI.aiTestId("presidential", "Очень длинное название предмета для проверки ограничения длины идентификатора");
+  assert.match(long, /^[A-Za-z0-9._:-]{1,64}$/);
 });
 
 test("generatePayload: fan majburiy, count 3–10, qiyinlik va til", () => {

@@ -161,12 +161,27 @@
 
   /* ---------- AI-testlar ---------- */
 
-  /** "Математика", "Ingliz tili" -> "математика", "ingliz-tili" (testId va blok id uchun). */
+  var TRANSLIT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l',
+    м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch',
+    ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o', қ: 'q', ғ: 'g', ҳ: 'h' };
+
+  /**
+   * "Математика", "Ingliz tili" -> "matematika", "ingliz-tili" (testId va blok id uchun).
+   * Faqat [a-z0-9-]: server testId ni /^[A-Za-z0-9._:-]{1,64}$/ bilan tekshiradi (backend Practice\Analytics).
+   */
   function slug(value) {
-    var s = str(value, 80).toLowerCase().replace(/[‘’ʻʼ`']/g, '');
-    try { s = s.replace(/[^\p{L}\p{N}]+/gu, '-'); } catch (e) { s = s.replace(/[\s_.,;:!?/\\()"]+/g, '-'); }
-    s = s.replace(/^-+|-+$/g, '');
-    return s.slice(0, 60) || 'subject';
+    var src = str(value, 80).toLowerCase().replace(/[‘’ʻʼ`']/g, '');
+    var s = '';
+    for (var i = 0; i < src.length; i++) {
+      var ch = src.charAt(i);
+      s += Object.prototype.hasOwnProperty.call(TRANSLIT, ch) ? TRANSLIT[ch] : ch;
+    }
+    s = s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+    if (s) return s;
+    if (!src) return 'subject';
+    var h = 5381;   // lotin/kirilldan boshqa yozuv: barqaror xesh
+    for (var j = 0; j < src.length; j++) h = ((h * 33) ^ src.charCodeAt(j)) >>> 0;
+    return 'subject-' + h.toString(36);
   }
 
   /** Bir xil yo'nalish+fan bo'yicha AI-testlar analitikada bitta qatorda (trend ko'rinadi). */
