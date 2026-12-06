@@ -13,6 +13,9 @@ foreach (['Js', 'Evaluator', 'Deadlines', 'PlanBuilder'] as $c) {
 }
 // qolgan Plans klasslari (repository/modul) bo'lsa, yuklanadi
 foreach (glob($root . '/backend/src/Plans/*.php') as $f) {
+    if (basename($f) === 'Module.php' && !interface_exists('Qadam\\Core\\Module')) {
+        continue; // HTTP adapter: BE-1 Core kerak (integratsiyada tekshiriladi)
+    }
     require_once $f;
 }
 
@@ -159,6 +162,9 @@ T::eq('2026-12-07', Deadlines::todayIso('2026-12-06T23:30:00-05:00'), 'todayIso:
 // vazifasiz plan
 $empty = PlanBuilder::createPlan(['id' => 'X:1', 'institutionId' => 'X', 'admissionCycle' => '2027/2028', 'requirements' => []], [], null, ['now' => $NOW]);
 T::ok($empty['progress']['total'] === 0 && str_contains($empty['progress']['message'], 'нет задач'), 'vazifasiz plan: tushunarli xabar');
+
+require __DIR__ . '/api_tests.php';
+run_api_tests($fx);
 
 echo "\n";
 foreach (T::$failures as $f) { echo "✖ $f\n"; }
