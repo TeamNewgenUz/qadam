@@ -9,7 +9,7 @@ Holatlar: `bo'sh` · `jarayonda` · `bajarildi` · `bloklangan`
 | T1 | Loyiha maqsadi va yo'nalishini belgilash (qadam) | Qurilma-1 | bajarildi | PLAN.md, docs/ | Maqsad pastda; TZ `docs/Qadam_TZ.md` |
 | T2 | Katalog ma'lumoti va qoidalar: `akademik_litseylar_uz.json` → `data.js`, `logic.js` | — (AI-2) | bo'sh | data.js, logic.js · branch `feat/data` | `tasks/AI-2_DATA.md` |
 | T3 | Interfeys: katalog, profil, tekshiruv, reja ekranlari | — (AI-1) | bo'sh | index.html, style.css, assets/ · branch `feat/ui` | `tasks/AI-1_UI.md` |
-| T4 | `mvp/base` tayyorlash va kontraktni qotirish | — (AI-3) | bo'sh | mvp/base · barcha boshlang'ich fayllar | `tasks/AI-3_CODEX_INTEGRATION.md`; T2 va T3 shuni kutadi |
+| T4 | `mvp/base` tayyorlash va kontraktni qotirish | AI-3 | bajarildi | mvp/base · barcha boshlang'ich fayllar | `tasks/AI-3_CODEX_INTEGRATION.md`; T2 va T3 shuni kutadi |
 | T5 | Integratsiya: `app.js`, saqlash, README, qabul tekshiruvi, qoralama PR → main | — (AI-3) | bo'sh | app.js, README.md · branch `mvp/integration` | T2 va T3 PR lari birlashgach |
 
 ## Maqsad
