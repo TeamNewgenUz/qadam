@@ -775,7 +775,7 @@ function renderPlan() {
   const submittedDay = typeof plan.userSubmitted?.at === "string" ? plan.userSubmitted.at.slice(0, 10) : "";
   note.textContent = plan.userSubmitted
     ? (submittedDay ? t("Ваша отметка от {date}", { date: I18n.date(submittedDay) }) : t("Ваша отметка"))
-      + ". " + t("Это личная отметка о подаче.")
+      .replace(/\.?$/, ". ") + t("Это личная отметка о подаче.")
     : "";
 }
 
