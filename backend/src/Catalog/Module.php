@@ -65,9 +65,13 @@ final class Module implements ModuleContract
         return Response::json($result);
     }
 
-    /** List cards without the heavy per-program `requirements` and `sources` (fetch a program for those). */
+    /**
+     * List cards without the heavy fields: per-program `requirements`/`sources`, and the card-level `requirements`
+     * (a legacy copy of programs[0].requirements) and `sources`. Fetch a card or program for those.
+     */
     public static function summary(array $card): array
     {
+        unset($card['requirements'], $card['sources']);
         $keep = array_flip(['id', 'code', 'name', 'languages', 'subjects', 'quota', 'admissionCycle']);
         $card['programs'] = array_map(static fn (array $program): array => array_intersect_key($program, $keep), $card['programs']);
         return $card;

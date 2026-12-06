@@ -60,6 +60,7 @@ final class CatalogModuleTest extends TestCase
             array_keys(array_intersect_key($card['programs'][0], array_flip(['id', 'code', 'name', 'languages', 'subjects', 'quota', 'admissionCycle']))));
         $this->assertFalse(array_key_exists('requirements', $card['programs'][0]));
         $this->assertFalse(array_key_exists('sources', $card['programs'][0]));
+        $this->assertFalse(array_key_exists('requirements', $card), 'no card-level requirements either');
         $this->assertTrue(array_key_exists('requirements', $full->body()['data'][0]['programs'][0]), 'full keeps requirements');
         $this->assertSame($summary->body()['meta'], $full->body()['meta']);
         $this->assertSame(count($full->body()['data'][0]['programs']), count($card['programs']), 'same programs, fewer fields');
@@ -100,7 +101,7 @@ final class CatalogModuleTest extends TestCase
         $this->assertSame(201, $this->call('POST', '/api/auth/register', ['email' => 'reimport@example.test', 'password' => 'correct-horse-9'])->status());
         $key = rawurlencode('AL-01|' . self::PID . '|2027/2028');
         $this->assertTrue(in_array($this->call('PUT', "/api/plans/$key", ['programId' => self::PID, 'cycle' => '2027/2028'])->status(), [200, 201], true), 'plan created');
-        $this->assertSame(200, $this->call('POST', "/api/plans/$key/marks", ['requirementId' => 'photo', 'mark' => 'done'])->status());
+        $this->assertSame(200, $this->call('POST', "/api/plans/$key/marks", ['taskId' => 'entrance-test', 'checked' => true])->status());
 
         $snapshot = fn () => [
             $this->pdo->query('SELECT * FROM plans ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
