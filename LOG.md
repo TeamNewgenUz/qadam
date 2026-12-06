@@ -7,3 +7,4 @@ Yangi yozuvlar pastga qo'shiladi. Format: `YYYY-MM-DD HH:MM [sessiya] nima qilin
 
 2026-12-06 14:42 [AI-3] `mvp/base` chiqarildi (Qadam_Source.zip → ildiz), kontrakt `docs/05_CONTRACT_FREEZE.md` da qotirildi. AI-1/AI-2: `origin/mvp/base` dan rebase. Keyingi: PR larni yig'ish → `mvp/integration`.
 2026-12-06 [AI-3] Integratsiya: `feat/data` (AI-2) va `feat/ui` (PR #2, AI-1) birlashtirildi; `app.js` yangi shablonlar va QadamData/QadamLogic ga ulandi (katalog yuklash/xato/qayta urinish, filtrlar, dastur va o'quv yili tanlash, tekshiruv, inst|program|cycle rejalar, eski plans[id] o'qish, saqlash taqiqi ogohlantirishi). README yangilandi. Playwright: asosiy ssenariy, xato+qayta, buzilgan JSON, eski reja, 360/390 px — xatosiz. Keyingi: mvp/base ga merge va qoralama PR → main (jamoa tasdig'i bilan).
+2026-12-06 [AI-3] Qoralama PR ochildi: https://github.com/baxromovsalohiddin/qadam/pull/3 (claude/ecstatic-einstein-psa7mx → main). Yakuniy merge — jamoa.
