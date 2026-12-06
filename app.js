@@ -24,6 +24,7 @@ const DEMO_PROFILE = { grade: "grade9", schoolRecord: "no", photo: "yes", certif
 const missing = () => t("Нужно уточнить");
 
 const main = document.querySelector("#main");
+let storageRecovered = false;
 const state = readState();
 let catalogResult = null;        // результат QadamData.loadCatalog() (нужен для forCycle)
 let catalogLoad = "loading";     // loading | loaded | error
@@ -83,7 +84,7 @@ function cleanProfile(profile) {
 }
 
 function readState() {
-  const saved = loadState();   // logic.js: битый JSON или запрет хранилища → пустое состояние
+  const saved = loadState(undefined, () => { storageRecovered = true; });
   const plans = {};
   for (const [key, value] of Object.entries(saved.plans || {})) {
     if (value && typeof value === "object" && !Array.isArray(value)) plans[key] = value;
@@ -998,6 +999,14 @@ window.addEventListener("hashchange", render);
 
 /* ---------- запуск ---------- */
 mount();
+if (storageRecovered) {
+  const notice = document.createElement("p");
+  notice.id = "storage-recovered";
+  notice.className = "notice notice-error";
+  notice.setAttribute("role", "alert");
+  notice.textContent = "Сохранённые данные повреждены. Открыт пустой профиль.";
+  main.prepend(notice);
+}
 const translateStatic = I18n.staticBindings(document);
 I18n.setLanguage(state.language);
 translateStatic();

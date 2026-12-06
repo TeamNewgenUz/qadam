@@ -183,16 +183,28 @@
     });
   }
   /** Eski saqlangan holat: buzilgan JSON -> bo'sh holat. (AI-3 dagi asl versiya bilan bir xil xatti-harakat.) */
-  function loadState(storage) {
+  function loadState(storage, onInvalid) {
     var empty = { profile: {}, selected: '', plans: {} };
+    var raw;
     try {
       var store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-      var saved = JSON.parse(store.getItem(STORAGE_KEY));
-      if (!saved || typeof saved.profile !== 'object' || !saved.profile || typeof saved.plans !== 'object' || !saved.plans) return empty;
-      return saved;
+      raw = store ? store.getItem(STORAGE_KEY) : null;
     } catch (e) {
       return empty;
     }
+    if (raw === null || raw === undefined) return empty;
+    var saved;
+    try {
+      saved = JSON.parse(raw);
+    } catch (e) {
+      if (typeof onInvalid === 'function') onInvalid();
+      return empty;
+    }
+    if (!saved || typeof saved.profile !== 'object' || !saved.profile || typeof saved.plans !== 'object' || !saved.plans) {
+      if (typeof onInvalid === 'function') onInvalid();
+      return empty;
+    }
+    return saved;
   }
 
   // ---------- yangi reja: dastur + sikl bo'yicha ----------
