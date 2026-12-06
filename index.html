@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="data.js"></script>
   <script defer src="logic.js"></script>
+  <script defer src="i18n.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -16,6 +17,7 @@
   <a class="skip-link" data-skip="catalog" href="#catalog-title">Перейти к содержимому</a>
   <a class="skip-link" data-skip="profile" href="#profile-title">Перейти к содержимому</a>
   <a class="skip-link" data-skip="check" href="#check-title">Перейти к содержимому</a>
+  <a class="skip-link" data-skip="compare" href="#compare-title">Перейти к содержимому</a>
   <a class="skip-link" data-skip="plan" href="#plan-title">Перейти к содержимому</a>
   <header class="site-header">
     <div class="shell header-inner">
@@ -24,8 +26,13 @@
         <a href="#catalog" data-route="catalog">Каталог</a>
         <a href="#profile" data-route="profile">Профиль</a>
         <a href="#check" data-route="check">Проверка</a>
+        <a href="#compare" data-route="compare">Сравнение</a>
         <a href="#plan" data-route="plan">Мой план</a>
       </nav>
+      <select id="language" class="language-select" aria-label="Язык интерфейса">
+        <option value="ru" lang="ru">Русский</option>
+        <option value="uz" lang="uz">Oʻzbekcha</option>
+      </select>
     </div>
   </header>
 
@@ -186,9 +193,21 @@
         </div>
         <div class="actions">
           <a class="button button-secondary" href="#profile">Изменить профиль</a>
+          <button type="button" class="button button-secondary" data-action="compare-toggle" aria-pressed="false">Добавить к сравнению</button>
+          <a id="compare-shortcut" class="button button-secondary" href="#compare" hidden>Сравнение</a>
           <button type="button" class="button button-primary" data-action="create-plan">Создать план</button>
         </div>
       </div>
+    </section>
+
+    <section id="compare" class="screen" aria-labelledby="compare-title">
+      <div class="section-heading page-heading">
+        <h1 id="compare-title" tabindex="-1">Сравнение программ</h1>
+        <p>Выберите до двух программ на экране проверки.</p>
+      </div>
+      <p id="compare-feedback" class="state" role="status" hidden></p>
+      <div id="compare-list" class="compare-grid"></div>
+      <p class="actions compare-actions"><a class="button button-secondary" href="#catalog">Перейти в каталог</a></p>
     </section>
 
     <section id="plan" class="screen" aria-labelledby="plan-title">
@@ -286,6 +305,11 @@
         <span><strong data-bind="label"></strong><small data-bind="reason"></small></span>
       </label>
       <span class="badge status" data-bind="status-label">Нужно выполнить</span>
+      <form class="task-deadline" data-personal-deadline hidden>
+        <label class="field"><span>Личный срок</span><input type="date" name="date" min="0001-01-01" max="9999-12-31" required></label>
+        <button class="button button-secondary" type="submit">Сохранить срок</button>
+        <button class="button button-secondary" type="button" data-action="clear-personal-deadline" hidden>Удалить срок</button>
+      </form>
     </li>
   </template>
 </body>
