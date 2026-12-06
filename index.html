@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0F1E3D">
+  <title>Qadam — Образование и поступление</title>
+  <meta name="description" content="Выберите учреждение, проверьте требования и соберите свой план поступления.">
+  <link rel="icon" type="image/png" href="assets/qadam.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="data.js"></script>
+  <script defer src="logic.js"></script>
+  <script defer src="i18n.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body data-screen="home">
+  <a class="skip-link" href="#main" onclick="document.getElementById('main').focus(); return false;">Перейти к содержимому</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="#home" aria-label="Qadam, главная"><img src="assets/qadam.png" alt="" width="1920" height="819"></a>
+      <nav class="main-nav" aria-label="Основная навигация">
+        <a href="#catalog" data-route="catalog"><span class="icon" aria-hidden="true">account_balance</span><span>Каталог</span></a>
+        <a href="#scholarships" data-route="scholarships"><span class="icon" aria-hidden="true">workspace_premium</span><span>Гранты</span></a>
+        <a href="#courses" data-route="courses"><span class="icon" aria-hidden="true">play_lesson</span><span>Курсы</span></a>
+        <a href="#advisor" data-route="advisor"><span class="icon" aria-hidden="true">auto_awesome</span><span>Помощник</span></a>
+        <a class="workspace-link" href="#saved" data-route="saved"><span class="icon" aria-hidden="true">favorite</span><span>Избранное</span></a>
+        <a class="workspace-link" href="#compare" data-route="compare"><span class="icon" aria-hidden="true">balance</span><span>Сравнение</span></a>
+        <a class="workspace-link" href="#profile" data-route="profile"><span class="icon" aria-hidden="true">person</span><span>Профиль</span></a>
+        <a class="workspace-link" href="#check" data-route="check"><span class="icon" aria-hidden="true">check_circle</span><span>Проверка</span></a>
+      </nav>
+      <div class="header-actions">
+        <select id="language" class="language-select" aria-label="Язык интерфейса">
+          <option value="ru" lang="ru">RU</option>
+          <option value="uz" lang="uz">UZ</option>
+        </select>
+        <a href="#plan" class="button button-secondary header-plan" data-route="plan"><span class="icon" aria-hidden="true">calendar_month</span><span>Мой план</span></a>
+        <a href="#advisor" class="button button-primary header-advisor"><span class="icon" aria-hidden="true">auto_awesome</span><span>Начать подбор</span></a>
+        <a href="#plan" class="mobile-deadlines" aria-label="Сроки поступления"><span class="icon" aria-hidden="true">calendar_month</span></a>
+      </div>
+    </div>
+  </header>
+  <nav class="mobile-nav" aria-label="Мобильная навигация">
+    <a href="#home" data-route="home"><span class="icon" aria-hidden="true">home</span><span>Главная</span></a>
+    <a href="#catalog" data-route="catalog"><span class="icon" aria-hidden="true">search</span><span>Каталог</span></a>
+    <a href="#advisor" data-route="advisor"><span class="icon" aria-hidden="true">auto_awesome</span><span>Помощник</span></a>
+    <a href="#saved" data-route="saved"><span class="icon" aria-hidden="true">favorite</span><span>Избранное</span></a>
+    <a href="#profile" data-route="profile"><span class="icon" aria-hidden="true">person</span><span>Профиль</span></a>
+  </nav>
+  <main id="main" tabindex="-1"></main>
+  <span id="location" class="sr-only">Главная</span>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript>Для работы Qadam включите JavaScript.</noscript>
+
+  <footer class="shell site-footer"><span>Qadam</span><span>Навигатор поступления</span></footer>
+
+  <!-- AI-3 mounts these screens when app.js migrates to the normalized data contract. -->
+  <template id="view-shell-template">
+    <section id="home" class="screen home-screen" aria-labelledby="home-title">
+      <div class="discovery-hero">
+        <div class="shell discovery-layout">
+          <div class="discovery-copy">
+            <p class="hero-kicker"><span class="icon" aria-hidden="true">school</span><span>Образование Узбекистана</span></p>
+            <h1 id="home-title" tabindex="-1"><span class="hero-title-desktop"><span>Ваш следующий шаг</span> <em>к нужному вузу</em> <span>начинается здесь</span></span><span class="hero-title-mobile">Найдите вуз и программу</span></h1>
+            <p class="hero-description">Найдите учебное заведение, сравните программы и составьте свой план поступления.</p>
+            <form id="home-search" class="discovery-search">
+              <span class="icon" aria-hidden="true">search</span>
+              <input name="query" type="search" aria-label="Поиск по каталогу" placeholder="Учреждение или город">
+              <select name="category" aria-label="Тип учреждения">
+                <option value="">Все типы</option>
+                <option value="lyceum">Академические лицеи</option>
+                <option value="presidential">Президентские школы</option>
+                <option value="university">Университеты</option>
+              </select>
+              <button class="button button-primary" type="submit">Найти</button>
+            </form>
+            <div class="hero-shortcuts">
+              <a href="#catalog" data-action="browse-category" data-category="lyceum">Академические лицеи</a>
+              <a href="#scholarships">Гранты</a>
+              <a href="#courses">Подготовка к экзаменам</a>
+            </div>
+          </div>
+          <div class="discovery-visual">
+            <img src="assets/stitch/campus.webp" alt="" width="1180" height="786" fetchpriority="high">
+            <a class="hero-float hero-float-advisor" href="#advisor">
+              <span class="icon icon-tile tone-lavender" aria-hidden="true">smart_toy</span>
+              <span><small>Помощник</small><strong>Подбор по профилю</strong></span>
+            </a>
+            <a class="hero-float hero-float-plan" href="#plan">
+              <span class="icon icon-tile tone-amber" aria-hidden="true">emoji_events</span>
+              <span><small>Поступление</small><strong>Мой план</strong></span>
+            </a>
+          </div>
+        </div>
+      </div>
+      <div class="discovery-stats">
+        <div class="shell stats-grid">
+          <div><span class="icon icon-tile tone-lavender" aria-hidden="true">account_balance</span><div><strong data-home-stat="institutions">—</strong><small>Академические лицеи</small></div></div>
+          <div><span class="icon icon-tile tone-lime" aria-hidden="true">school</span><div><strong data-home-stat="programs">—</strong><small>Направления подготовки</small></div></div>
+          <div><span class="icon icon-tile tone-amber" aria-hidden="true">location_on</span><div><strong data-home-stat="regions">—</strong><small>Регионы каталога</small></div></div>
+          <a href="#advisor"><span class="icon icon-tile tone-lavender" aria-hidden="true">auto_awesome</span><span><strong>Помощник</strong><small>Подбор по профилю</small></span></a>
+        </div>
+      </div>
+      <div class="shell home-content">
+        <section class="home-section" aria-labelledby="categories-title">
+          <div class="section-bar">
+            <div><h2 id="categories-title">Типы учебных заведений</h2><p>Посмотрите программы, требования и источники для выбранного учреждения.</p></div>
+            <a class="text-link" href="#catalog"><span>Открыть каталог</span><span class="icon" aria-hidden="true">arrow_forward</span></a>
+          </div>
+          <div class="bento-grid">
+            <a class="bento bento-university" href="#catalog" data-action="browse-category" data-category="university"><span class="icon icon-tile tone-lavender" aria-hidden="true">account_balance</span><span><strong>Университеты</strong><small>Демо-программы</small></span></a>
+            <a class="bento bento-school tone-lime" href="#catalog" data-action="browse-category" data-category="presidential"><span class="icon" aria-hidden="true">stars</span><span><strong>Президентские школы</strong><small>Демо-программы</small></span></a>
+            <a class="bento bento-lyceum tone-lavender" href="#catalog" data-action="browse-category" data-category="lyceum"><span class="icon" aria-hidden="true">menu_book</span><span><strong>Академические лицеи</strong><small>После 9 класса</small></span></a>
+            <a class="bento tone-amber" href="#scholarships"><span class="icon" aria-hidden="true">workspace_premium</span><span><strong>Гранты</strong><small>Финансовая поддержка</small></span></a>
+            <a class="bento bento-courses tone-coral" href="#courses"><span class="icon" aria-hidden="true">play_lesson</span><span><strong>Курсы</strong><small>IELTS, SAT и программирование</small></span></a>
+            <a class="bento bento-deadlines" href="#plan"><span class="icon" aria-hidden="true">calendar_month</span><span><strong>Сроки поступления</strong><small>Официальные и личные даты</small></span></a>
+          </div>
+        </section>
+        <section class="home-section featured-section" aria-labelledby="featured-title">
+          <div class="section-bar"><h2 id="featured-title">Лицеи в каталоге</h2><a class="text-link" href="#compare"><span>Сравнить программы</span><span class="icon" aria-hidden="true">balance</span></a></div>
+          <div id="home-featured" class="catalog-grid"></div>
+        </section>
+        <section class="home-section advisor-banner" aria-labelledby="advisor-banner-title">
+          <div>
+            <p class="advisor-kicker"><span class="icon" aria-hidden="true">auto_awesome</span><span>Помощник</span></p>
+            <h2 id="advisor-banner-title">Найдите программы по своему профилю</h2>
+            <p>Сверьте требования со своими данными и узнайте, что ещё нужно подготовить.</p>
+            <a class="button button-primary" href="#advisor">Открыть помощника</a>
+          </div>
+          <img src="assets/campus.webp" alt="" width="1160" height="773" loading="lazy">
+        </section>
+        <section class="home-section home-links" aria-label="Подготовка к поступлению">
+          <a class="panel" href="#scholarships"><span class="icon icon-tile tone-amber" aria-hidden="true">workspace_premium</span><span><strong>Гранты и финансовая помощь</strong><small>Посмотреть программы поддержки</small></span><span class="icon" aria-hidden="true">chevron_right</span></a>
+          <a class="panel" href="#plan"><span class="icon icon-tile tone-coral" aria-hidden="true">calendar_month</span><span><strong>Сроки поступления</strong><small>Посмотреть ближайшие задачи</small></span><span class="icon" aria-hidden="true">chevron_right</span></a>
+        </section>
+      </div>
+    </section>
+
+    <section id="catalog" class="screen" aria-labelledby="catalog-title">
+      <div class="section-bar page-heading">
+        <div><h1 id="catalog-title" tabindex="-1">Каталог учебных заведений</h1><p>Найдите учебное заведение и проверьте условия приёма.</p></div>
+        <div class="actions"><a class="button button-secondary" href="#saved"><span class="icon" aria-hidden="true">favorite</span><span>Избранное</span></a><a class="button button-primary" href="#compare"><span class="icon" aria-hidden="true">balance</span><span>Сравнение</span></a></div>
+      </div>
+      <form id="catalog-filters" class="catalog-filters" aria-label="Фильтры каталога">
+        <fieldset class="categories">
+          <legend class="sr-only">Тип учреждения</legend>
+          <label class="category">
+            <input type="radio" name="category" value="">
+            <span><strong>Все типы</strong></span>
+          </label>
+          <label class="category">
+            <input type="radio" name="category" value="lyceum" checked>
+            <span class="category-mark" aria-hidden="true"></span>
+            <span><strong>Академические лицеи</strong><small>После 9 класса</small></span>
+          </label>
+          <label class="category">
+            <input type="radio" name="category" value="presidential">
+            <span class="category-mark" aria-hidden="true"></span>
+            <span><strong>Президентские школы</strong><small>Демо-каталог</small></span>
+          </label>
+          <label class="category">
+            <input type="radio" name="category" value="university">
+            <span class="category-mark" aria-hidden="true"></span>
+            <span><strong>Университеты</strong><small>Демо-каталог</small></span>
+          </label>
+        </fieldset>
+        <div class="filter-row">
+          <label class="field" for="catalog-search">
+            <span>Поиск по названию</span>
+            <input type="search" id="catalog-search" name="query" placeholder="Название учреждения или программы">
+          </label>
+          <label class="field" for="catalog-region">
+            <span>Регион</span>
+            <select id="catalog-region" name="region"><option value="">Все регионы</option></select>
+          </label>
+        </div>
+      </form>
+
+      <div class="results-heading">
+        <h2>Учреждения</h2>
+        <p id="catalog-count" role="status"></p>
+      </div>
+      <div id="catalog-feedback" aria-live="polite">
+        <div class="state" data-catalog-state="loading" hidden>
+          <p class="state-title">Загружаем каталог…</p>
+          <p>Это может занять несколько секунд.</p>
+        </div>
+        <div class="state" data-catalog-state="error" hidden>
+          <p class="state-title">Не удалось загрузить каталог</p>
+          <p>Проверьте подключение и попробуйте ещё раз.</p>
+          <button type="button" class="button button-secondary" data-action="retry-catalog">Повторить загрузку</button>
+        </div>
+        <div class="state" data-catalog-state="empty" hidden>
+          <p class="state-title">Ничего не найдено</p>
+          <p>Попробуйте другое название или регион.</p>
+          <button type="reset" form="catalog-filters" class="button button-secondary" data-action="reset-filters">Сбросить фильтры</button>
+        </div>
+        <div class="state" data-catalog-state="pending">
+          <p>Каталог будет доступен после подключения данных.</p>
+        </div>
+      </div>
+      <div id="catalog-list" class="catalog-grid"></div>
+    </section>
+
+    <section id="profile" class="screen" aria-labelledby="profile-title">
+      <div class="section-heading page-heading">
+        <h1 id="profile-title" tabindex="-1">Мой профиль</h1>
+        <p>Заполните данные, чтобы сверить их с требованиями программы.</p>
+        <div class="actions profile-actions"><a class="button button-secondary" href="#plan">Мой план</a><a class="button button-secondary" href="#saved">Избранное</a></div>
+      </div>
+      <div class="profile-workspace">
+      <form id="profile-form" class="panel form-panel">
+        <h2>Данные для поступления</h2>
+        <div class="profile-fields">
+          <label class="field" for="profile-grade">
+            <span>Уровень образования</span>
+            <select id="profile-grade" name="grade">
+              <option value="">Не указано</option>
+              <option value="grade4">4 класс</option>
+              <option value="grade9">9 класс</option>
+              <option value="grade11">11 класс</option>
+              <option value="graduate">Выпускник</option>
+            </select>
+          </label>
+          <label class="field" for="profile-record">
+            <span>Документ об образовании</span>
+            <select id="profile-record" name="schoolRecord">
+              <option value="">Не указано</option><option value="yes">Есть</option><option value="no">Пока нет</option>
+            </select>
+          </label>
+          <label class="field" for="profile-photo">
+            <span>Фото для подачи</span>
+            <select id="profile-photo" name="photo">
+              <option value="">Не указано</option><option value="yes">Есть</option><option value="no">Пока нет</option>
+            </select>
+          </label>
+          <label class="field" for="profile-certificate">
+            <span>Сертификат <small>по желанию</small></span>
+            <select id="profile-certificate" name="certificate">
+              <option value="">Не указано</option><option value="yes">Есть</option><option value="no">Пока нет</option>
+            </select>
+          </label>
+        </div>
+        <p id="profile-error" class="notice notice-error" role="alert" hidden>Не удалось сохранить профиль. Изменения могут исчезнуть после обновления страницы.</p>
+        <p id="profile-feedback" role="status" hidden></p>
+        <div class="actions">
+          <button type="submit" class="button button-primary">Сохранить профиль</button>
+          <button type="button" class="button button-secondary" data-action="fill-demo-profile">Заполнить демо-профиль</button>
+        </div>
+      </form>
+      <section class="panel achievement-panel" aria-labelledby="achievement-title">
+        <span class="icon icon-tile tone-amber" aria-hidden="true">emoji_events</span>
+        <h2 id="achievement-title">Олимпиады и достижения</h2>
+        <p id="achievement-empty">Добавьте достижение в личный профиль.</p>
+        <ul id="achievement-list" class="achievement-list"></ul>
+        <form id="achievement-form">
+          <label class="field"><span>Название достижения</span><input name="title" maxlength="100" required></label>
+          <div class="profile-fields">
+            <label class="field"><span>Предмет</span><input name="subject" maxlength="60"></label>
+            <label class="field"><span>Год</span><input name="year" type="number" min="1900" max="2100"></label>
+          </div>
+          <button class="button button-primary" type="submit">Добавить достижение</button>
+        </form>
+      </section>
+      </div>
+    </section>
+
+    <section id="check" class="screen" aria-labelledby="check-title">
+      <div class="section-heading page-heading">
+        <a class="back-link" href="#catalog">← Каталог</a>
+        <h1 id="check-title" tabindex="-1">Проверка требований</h1>
+      </div>
+      <div id="check-empty" class="state">
+        <p class="state-title">Выберите программу</p>
+        <p>Условия поступления появятся после выбора программы в каталоге.</p>
+        <a class="button button-secondary" href="#catalog">Перейти в каталог</a>
+      </div>
+      <div id="check-content" class="content-stack" hidden>
+        <article class="panel">
+          <p class="eyebrow" data-bind="admission-cycle"></p>
+          <h2 data-bind="institution-name"></h2>
+          <p data-bind="program-name"></p>
+          <label class="field" for="program-selection">
+            <span>Программа</span>
+            <select id="program-selection" name="program"></select>
+          </label>
+          <details class="sources">
+            <summary>Источники</summary>
+            <p id="program-sources-empty">Нужно уточнить</p>
+            <ul id="program-sources"></ul>
+          </details>
+        </article>
+        <div>
+          <h2>Условия поступления</h2>
+          <ul id="requirement-list" class="item-list"></ul>
+        </div>
+        <div class="actions">
+          <a class="button button-secondary" href="#profile">Изменить профиль</a>
+          <button type="button" class="button button-secondary" data-action="compare-toggle" aria-pressed="false">Добавить к сравнению</button>
+          <a id="compare-shortcut" class="button button-secondary" href="#compare" hidden>Сравнение</a>
+          <button type="button" class="button button-primary" data-action="create-plan">Создать план</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="compare" class="screen" aria-labelledby="compare-title">
+      <div class="section-heading page-heading">
+        <h1 id="compare-title" tabindex="-1">Сравнение программ</h1>
+        <p>Выберите до двух программ на экране проверки.</p>
+      </div>
+      <p id="compare-feedback" class="state" role="status" hidden></p>
+      <div id="compare-list" class="compare-grid"></div>
+      <p class="actions compare-actions"><a class="button button-secondary" href="#catalog">Перейти в каталог</a></p>
+    </section>
+
+    <section id="advisor" class="screen" aria-labelledby="advisor-title">
+      <div class="section-heading page-heading">
+        <p class="advisor-kicker"><span class="icon" aria-hidden="true">auto_awesome</span><span>Помощник</span></p>
+        <h1 id="advisor-title" tabindex="-1">Подбор программ по профилю</h1>
+        <p>Подбор опирается на требования из каталога и заполненный профиль.</p>
+      </div>
+      <div id="advisor-empty" class="panel state" hidden>
+        <p class="state-title">Заполните профиль для подбора</p>
+        <a class="button button-primary" href="#profile">Заполнить профиль</a>
+      </div>
+      <div id="advisor-content" class="content-stack" hidden>
+        <div class="advisor-summary">
+          <div><span class="icon icon-tile tone-lavender" aria-hidden="true">auto_awesome</span><h2>Результаты проверки</h2><p>Карточки отсортированы по числу выполненных требований. Условия со статусом «Нужно уточнить» проверьте по источникам.</p></div>
+          <a class="button button-primary" href="#profile">Изменить профиль</a>
+        </div>
+        <form id="advisor-filters" class="panel advisor-filters">
+          <label class="field"><span>Тип учреждения</span><select name="category">
+            <option value="lyceum">Академические лицеи</option>
+            <option value="presidential">Президентские школы</option>
+            <option value="university">Университеты</option>
+          </select></label>
+          <label class="field"><span>Регион</span><select name="region"><option value="">Все регионы</option></select></label>
+        </form>
+        <h2>Рекомендации по профилю</h2>
+        <p id="advisor-status" class="state" role="status" hidden></p>
+        <div id="advisor-results" class="catalog-grid"></div>
+      </div>
+    </section>
+
+    <section id="saved" class="screen" aria-labelledby="saved-title">
+      <div class="section-heading page-heading"><h1 id="saved-title" tabindex="-1">Избранное</h1><p>Сохранённые учебные заведения.</p></div>
+      <div id="saved-empty" class="panel state"><p class="state-title">В избранном пока пусто</p><a class="button button-primary" href="#catalog">Открыть каталог</a></div>
+      <p id="saved-status" class="state" role="status" hidden></p>
+      <div id="saved-list" class="catalog-grid"></div>
+    </section>
+
+    <section id="scholarships" class="screen resource-screen" aria-labelledby="scholarships-title">
+      <div class="section-heading page-heading"><h1 id="scholarships-title" tabindex="-1">Гранты и финансовая помощь</h1><p>Справочные примеры из макета. Условия и сроки уточняйте на сайтах организаторов.</p></div>
+      <div class="resource-filters" aria-label="Виды грантов">
+        <button type="button" class="button button-secondary" data-action="resource-filter" data-kind="all" aria-pressed="true">Все</button>
+        <button type="button" class="button button-secondary" data-action="resource-filter" data-kind="full" aria-pressed="false">Полное финансирование</button>
+        <button type="button" class="button button-secondary" data-action="resource-filter" data-kind="partial" aria-pressed="false">Частичная поддержка</button>
+      </div>
+      <div class="resource-grid">
+        <article class="panel resource-card" data-kind="full"><span class="icon icon-tile tone-lime" aria-hidden="true">workspace_premium</span><span class="badge">Пример</span><h2>El-Yurt Umidi Foundation</h2><p>Поддержка образования за рубежом.</p><a class="button button-secondary" href="https://eyuf.uz/" target="_blank" rel="noopener noreferrer">Сайт организатора</a></article>
+        <article class="panel resource-card" data-kind="partial"><span class="icon icon-tile tone-lavender" aria-hidden="true">school</span><span class="badge">Пример</span><h2>New Uzbekistan University</h2><p>Стипендии университета и условия подачи.</p><a class="button button-secondary" href="https://newuu.uz/" target="_blank" rel="noopener noreferrer">Сайт организатора</a></article>
+        <article class="panel resource-card" data-kind="partial"><span class="icon icon-tile tone-amber" aria-hidden="true">workspace_premium</span><span class="badge">Пример</span><h2>IT Park Women in Tech</h2><p>Образовательные возможности в сфере технологий.</p><a class="button button-secondary" href="https://it-park.uz/" target="_blank" rel="noopener noreferrer">Сайт организатора</a></article>
+        <article class="panel resource-card" data-kind="partial"><span class="icon icon-tile tone-coral" aria-hidden="true">school</span><span class="badge">Пример</span><h2>Westminster International University</h2><p>Информация о финансовой помощи для абитуриентов.</p><a class="button button-secondary" href="https://wiut.uz/" target="_blank" rel="noopener noreferrer">Сайт организатора</a></article>
+      </div>
+    </section>
+
+    <section id="courses" class="screen resource-screen" aria-labelledby="courses-title">
+      <div class="section-bar page-heading">
+        <div><h1 id="courses-title" tabindex="-1">Курсы и подготовка</h1><p>Материалы для подготовки к экзаменам и изучения программирования.</p></div>
+        <button type="button" class="button button-primary" data-action="course-draft-open">Черновик курса</button>
+      </div>
+      <div class="resource-filters" aria-label="Темы курсов">
+        <label class="field course-search"><span>Поиск по курсам</span><input type="search" id="course-search" placeholder="IELTS, SAT или Python"></label>
+        <button type="button" class="button button-secondary" data-action="resource-filter" data-kind="all" aria-pressed="true">Все</button>
+        <button type="button" class="button button-secondary" data-action="resource-filter" data-kind="ielts" aria-pressed="false">IELTS</button>
+        <button type="button" class="button button-secondary" data-action="resource-filter" data-kind="sat" aria-pressed="false">SAT</button>
+        <button type="button" class="button button-secondary" data-action="resource-filter" data-kind="coding" aria-pressed="false">Программирование</button>
+      </div>
+      <div class="resource-grid">
+        <article class="panel resource-card" data-kind="ielts"><span class="icon icon-tile tone-lavender" aria-hidden="true">language</span><h2>IELTS</h2><p>Образцы заданий и советы по подготовке от British Council.</p><a class="button button-secondary" href="https://takeielts.britishcouncil.org/take-ielts/prepare" target="_blank" rel="noopener noreferrer">Открыть материалы</a></article>
+        <article class="panel resource-card" data-kind="sat"><span class="icon icon-tile tone-amber" aria-hidden="true">school</span><h2>Digital SAT</h2><p>Тренировочные материалы от College Board.</p><a class="button button-secondary" href="https://satsuite.collegeboard.org/sat/practice-preparation" target="_blank" rel="noopener noreferrer">Открыть материалы</a></article>
+        <article class="panel resource-card" data-kind="coding"><span class="icon icon-tile tone-lime" aria-hidden="true">play_lesson</span><h2>Python</h2><p>Уроки по основам языка и справочные материалы.</p><a class="button button-secondary" href="https://docs.python.org/3/tutorial/" target="_blank" rel="noopener noreferrer">Открыть материалы</a></article>
+      </div>
+      <p id="course-empty" class="state" role="status" hidden>Ничего не найдено</p>
+      <section id="course-drafts" class="panel course-drafts" hidden>
+        <h2>Мой черновик курса</h2><div id="course-draft-preview"></div>
+        <button type="button" class="button button-secondary" data-action="course-draft-open">Изменить черновик</button>
+      </section>
+      <dialog id="course-draft-dialog" aria-labelledby="course-draft-title">
+        <div class="section-bar"><h2 id="course-draft-title">Черновик курса</h2><button type="button" class="button button-secondary" data-action="course-draft-close">Закрыть</button></div>
+        <p>Черновик хранится в этом браузере.</p>
+        <form id="course-draft-form">
+          <label class="field"><span>Название курса</span><input name="title" maxlength="100" required></label>
+          <div class="profile-fields">
+            <label class="field"><span>Тема</span><select name="subject"><option value="ielts">IELTS</option><option value="sat">SAT</option><option value="coding">Программирование</option></select></label>
+            <label class="field"><span>Стоимость, сум</span><input name="price" type="number" min="0" max="999999999" required></label>
+          </div>
+          <button type="submit" class="button button-primary">Сохранить черновик</button>
+        </form>
+      </dialog>
+    </section>
+
+    <section id="plan" class="screen" aria-labelledby="plan-title">
+      <div class="section-heading page-heading">
+        <h1 id="plan-title" tabindex="-1">Мой план</h1>
+        <p>Следите за задачами и сроками поступления.</p>
+      </div>
+      <div class="dashboard-overview">
+        <article class="panel dashboard-profile"><h2>Академический профиль</h2><div class="profile-overview"><span id="profile-completion" class="completion-badge">0/4</span><p>Заполненные поля профиля</p></div><a class="text-link" href="#profile">Изменить профиль</a></article>
+        <article class="panel dashboard-saved"><h2>Учебные заведения</h2><p id="saved-overview"></p><div class="actions"><a class="button button-secondary" href="#saved">Избранное</a><a class="button button-secondary" href="#compare">Сравнение</a></div></article>
+      </div>
+      <div id="plan-empty" class="state">
+        <p class="state-title">У вас пока нет плана</p>
+        <p>Выберите программу в каталоге и создайте план после проверки требований.</p>
+        <a class="button button-primary" href="#catalog">Выбрать программу</a>
+      </div>
+      <div id="plan-content" class="content-stack" hidden>
+        <label class="field plan-select" for="active-plan" hidden>
+          <span>План поступления</span>
+          <select id="active-plan" name="plan"></select>
+        </label>
+        <article class="plan-summary">
+          <div>
+            <p class="eyebrow" data-bind="admission-cycle"></p>
+            <h2 data-bind="institution-name"></h2>
+            <p data-bind="program-name"></p>
+            <a id="plan-check-link" class="text-link" href="#check" data-action="open-institution">Проверить требования</a>
+          </div>
+          <div class="plan-progress">
+            <p id="plan-progress-label">Выполнено <strong data-bind="plan-progress">0 из 0</strong></p>
+            <progress id="plan-progress" value="0" max="1" aria-labelledby="plan-progress-label"></progress>
+          </div>
+        </article>
+        <div class="plan-layout">
+          <div class="content-stack">
+            <section aria-labelledby="tasks-title">
+              <h2 id="tasks-title">Задачи поступления</h2>
+              <p id="plan-no-tasks" class="state" hidden>В этом плане пока нет задач.</p>
+              <ul id="plan-tasks" class="item-list"></ul>
+            </section>
+            <section class="panel submission" aria-labelledby="submission-title">
+              <h2 id="submission-title">Подача заявки</h2>
+              <p id="submission-status">Адрес официального портала уточняется.</p>
+              <a id="application-link" class="button button-secondary" hidden>Открыть официальный портал</a>
+              <label class="submission-mark">
+                <input type="checkbox" name="submitted" data-action="mark-submitted">
+                <span><strong>Отметить подачу</strong><small>Личная отметка о подаче через портал.</small></span>
+              </label>
+            </section>
+          </div>
+          <aside class="panel plan-next" aria-labelledby="next-title">
+            <h2 id="next-title">Следующий шаг</h2>
+            <p id="plan-next-step">Следующий шаг пока не определён.</p>
+            <dl class="deadline-list">
+              <div><dt>Срок приёма</dt><dd id="plan-deadline" data-deadline-kind="unknown">Дата уточняется</dd></div>
+              <div><dt>Личный срок</dt><dd id="plan-personal-deadline">Не задан</dd></div>
+            </dl>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </template>
+
+  <template id="catalog-card-template">
+    <article class="catalog-card" data-category="">
+      <div class="card-top">
+        <span class="icon icon-tile" data-bind="category-icon" aria-hidden="true">school</span>
+        <button class="icon-button" type="button" data-action="save-institution" aria-pressed="false" aria-label="Сохранить учреждение"><span class="icon" aria-hidden="true">favorite</span></button>
+      </div>
+      <h3 data-bind="institution-name"></h3>
+      <div class="card-meta"><p class="card-region" data-bind="region">Нужно уточнить</p><span class="badge" data-bind="data-mode" hidden>Демо</span></div>
+      <p data-bind="program-summary">Нужно уточнить</p>
+      <div class="card-bottom">
+        <span class="card-cycle" data-bind="admission-cycle">Нужно уточнить</span>
+        <span class="badge" data-bind="advisor-match" hidden></span>
+        <a class="card-link" href="#check" data-action="open-institution"><span>Подробнее</span><span class="icon" aria-hidden="true">arrow_forward</span></a>
+      </div>
+    </article>
+  </template>
+  <template id="source-template">
+    <li>
+      <span data-bind="source-label"></span>
+      <a class="source-link" data-bind="source-link" hidden></a>
+      <span data-bind="source-year"></span>
+      <span class="badge" data-bind="source-confidence"></span>
+    </li>
+  </template>
+  <template id="requirement-template">
+    <li class="item-row" data-status="unknown">
+      <div>
+        <h3 data-bind="label"></h3>
+        <p data-bind="reason"></p>
+        <a class="source-link" data-bind="source" hidden></a>
+      </div>
+      <span class="badge status" data-bind="status-label">Нужно уточнить</span>
+    </li>
+  </template>
+  <template id="plan-task-template">
+    <li class="item-row task-row" data-status="needed">
+      <label>
+        <input type="checkbox" data-action="toggle-task">
+        <span><strong data-bind="label"></strong><small data-bind="reason"></small></span>
+      </label>
+      <span class="badge status" data-bind="status-label">Нужно выполнить</span>
+      <form class="task-deadline" data-personal-deadline hidden>
+        <label class="field"><span>Личный срок</span><input type="date" name="date" min="0001-01-01" max="9999-12-31" required></label>
+        <button class="button button-secondary" type="submit">Сохранить срок</button>
+        <button class="button button-secondary" type="button" data-action="clear-personal-deadline" hidden>Удалить срок</button>
+      </form>
+    </li>
+  </template>
+</body>
+</html>
